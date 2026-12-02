@@ -866,6 +866,8 @@ class StarsShop:
         )
         message = "Sipariş geçersiz ya da süresi doldu. Mağazayı yeniden açıp tekrar dene."
         product = self.products.get(order["product"]) if order else None
+        if ok and product is None:
+            ok, message = False, "Ürün artık satışta değil."
         if ok and product:
             reason, _ = self.availability(product)
             if reason:
