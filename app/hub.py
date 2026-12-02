@@ -458,12 +458,13 @@ def create_hub_app(settings: HubSettings | None = None, registry: Registry | Non
         headers = {"X-Telegram-Bot-Api-Secret-Token": secret} if secret else {}
         for attempt in range(2):
             try:
-                response = await client.post(url, json=update, headers=headers, timeout=10.0)
+                from .outbound import post_public_json
+                response = await post_public_json(url, update, headers=headers, timeout=10.0)
                 if response.status_code < 500:
                     if response.status_code >= 400:
                         log.warning("Yönlendirilen güncelleme reddedildi (%s): gizli anahtarı kontrol et", response.status_code)
                     return
-            except httpx.HTTPError as exc:
+            except (httpx.HTTPError, ValueError, OSError, TimeoutError) as exc:
                 log.warning("Yönlendirme başarısız (%s), deneme %s", type(exc).__name__, attempt + 1)
             await asyncio.sleep(0.5)
 
