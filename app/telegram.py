@@ -20,6 +20,7 @@ class TelegramError(Exception):
 class BotAPI:
     def __init__(self, token: str, client: httpx.AsyncClient | None = None,
                  base_url: str = "https://api.telegram.org"):
+        self._token = token
         self._url = f"{base_url}/bot{token}/"
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(40.0))
 
@@ -40,7 +41,7 @@ class BotAPI:
         except ValueError:
             raise TelegramError(method, response.status_code, "geçersiz yanıt") from None
         if not data.get("ok"):
-            raise TelegramError(method, data.get("error_code"), data.get("description", ""),
+            raise TelegramError(method, data.get("error_code"), str(data.get("description", "")).replace(self._token, "[REDACTED]"),
                                 data.get("parameters", {}).get("retry_after", 0))
         return data["result"]
 
