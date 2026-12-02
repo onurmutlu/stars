@@ -1017,12 +1017,9 @@ class StarsShop:
             log.warning("Satış webhook'u gönderilemedi: %s", type(exc).__name__)
 
     async def post_json(self, url: str, payload: dict) -> None:
-        if not url.startswith("https://"):
-            raise ValueError("https gerekli")
-        import httpx
-        async with httpx.AsyncClient(timeout=5, follow_redirects=False) as client:
-            response = await client.post(url, json=payload, headers={"User-Agent": "StarsShop/1"})
-            response.raise_for_status()
+        from .outbound import post_public_json
+        response = await post_public_json(url, payload, headers={"User-Agent": "StarsShop/1"})
+        response.raise_for_status()
 
     # ------------------------------------------------------------------ gifts
     async def _gift_paid(self, order, sender: dict | None) -> None:
