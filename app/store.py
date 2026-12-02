@@ -34,6 +34,13 @@ CREATE TABLE IF NOT EXISTS payments(
     recurring INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS payments_order ON payments(order_id);
+CREATE TABLE IF NOT EXISTS payment_outbox(
+    charge TEXT PRIMARY KEY REFERENCES payments(charge),
+    order_id TEXT NOT NULL REFERENCES orders(id),
+    created REAL NOT NULL,
+    processed REAL
+);
+CREATE INDEX IF NOT EXISTS payment_outbox_pending ON payment_outbox(processed, created);
 CREATE TABLE IF NOT EXISTS refunds(charge TEXT PRIMARY KEY, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS payment_issues(
     charge TEXT PRIMARY KEY, user INTEGER, stars INTEGER, payload TEXT, reason TEXT, created REAL);
@@ -147,6 +154,18 @@ class Store:
                 (charge, order["id"], order["user"], order["stars"], time.time(), expires, int(recurring)),
             )
             self.db.execute("UPDATE orders SET paid=1 WHERE id=?", (order["id"],))
+            self.db.execute("INSERT INTO payment_outbox(charge,order_id,created) VALUES(?,?,?)",
+                            (charge, order["id"], time.time()))
+
+    def pending_payment_events(self, limit: int = 100):
+        return self.db.execute(
+            "SELECT * FROM payment_outbox WHERE processed IS NULL ORDER BY created LIMIT ?", (limit,)
+        ).fetchall()
+
+    def acknowledge_payment_event(self, charge: str) -> None:
+        with self.db:
+            self.db.execute("UPDATE payment_outbox SET processed=? WHERE charge=? AND processed IS NULL",
+                            (time.time(), charge))
 
     def payment_exists_for(self, order_id: str) -> bool:
         return self.db.execute("SELECT 1 FROM payments WHERE order_id=?", (order_id,)).fetchone() is not None
