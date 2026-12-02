@@ -125,6 +125,12 @@ class Store:
         for column in ("opted_out", "blocked"):
             if column not in contact_columns:
                 self.db.execute(f"ALTER TABLE contacts ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
+        outbox_columns = {row[1] for row in self.db.execute("PRAGMA table_info(payment_outbox)")}
+        for column, kind in (("attempts", "INTEGER NOT NULL DEFAULT 0"),
+                             ("next_attempt", "REAL NOT NULL DEFAULT 0"),
+                             ("dead", "REAL"), ("last_error", "TEXT")):
+            if column not in outbox_columns:
+                self.db.execute(f"ALTER TABLE payment_outbox ADD COLUMN {column} {kind}")
         self.db.commit()
 
     # orders -----------------------------------------------------------------
@@ -159,13 +165,24 @@ class Store:
 
     def pending_payment_events(self, limit: int = 100):
         return self.db.execute(
-            "SELECT * FROM payment_outbox WHERE processed IS NULL ORDER BY created LIMIT ?", (limit,)
+            "SELECT * FROM payment_outbox WHERE processed IS NULL AND dead IS NULL AND next_attempt<=? ORDER BY created LIMIT ?", (time.time(), limit)
         ).fetchall()
 
     def acknowledge_payment_event(self, charge: str) -> None:
         with self.db:
             self.db.execute("UPDATE payment_outbox SET processed=? WHERE charge=? AND processed IS NULL",
                             (time.time(), charge))
+
+    def fail_payment_event(self, charge: str, error: str, max_attempts: int = 8):
+        with self.db:
+            row = self.db.execute("SELECT attempts FROM payment_outbox WHERE charge=? AND processed IS NULL AND dead IS NULL", (charge,)).fetchone()
+            if row is None:
+                return
+            attempts = row["attempts"] + 1
+            now = time.time()
+            self.db.execute("UPDATE payment_outbox SET attempts=?,next_attempt=?,dead=?,last_error=? WHERE charge=?",
+                            (attempts, now + min(3600, 2 ** attempts * 5),
+                             now if attempts >= max_attempts else None, error[:100], charge))
 
     def payment_exists_for(self, order_id: str) -> bool:
         return self.db.execute("SELECT 1 FROM payments WHERE order_id=?", (order_id,)).fetchone() is not None
