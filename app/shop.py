@@ -355,7 +355,20 @@ class StarsShop:
                     "Botun kanalda yönetici olduğundan ve 'Kullanıcı davet et' + 'Üyeleri yasakla' yetkilerinin "
                     "açık olduğundan emin ol. Teslimat her 5 dakikada yeniden denenecek.")
 
+    async def _recover_payment_delivery(self, event: dict) -> None:
+        order = self.store.order(event["order_id"])
+        if order is None:
+            raise RuntimeError("Missing order")
+        if order["gift"]:
+            # Gift creation and bundle side effects need separate idempotency keys.
+            raise RuntimeError("Gift recovery requires operator")
+        if order["delivered"] or not self.store.has_access(order):
+            return
+        await self.deliver(order)
+
     async def redeliver(self, now: float | None = None) -> None:
+        from .outbox_worker import OutboxWorker
+        await OutboxWorker(self.store, self._recover_payment_delivery).run_once()
         now = time.time() if now is None else now
         rows = self.store.db.execute(
             "SELECT o.* FROM orders o LEFT JOIN delivery_state d ON d.order_id=o.id "
@@ -913,11 +926,14 @@ class StarsShop:
             await self._reward_referrer(user)
         if order["gift"]:
             await self._gift_paid(order, sender)
+            self.store.acknowledge_payment_event(charge)
             return
         await self._grant_bundle(user, order, charge)
         if order["channel"]:
             self.store.reopen_channel(order["id"])
         await self.try_deliver(self.store.order(order["id"]))
+        if self.store.order(order["id"])["delivered"]:
+            self.store.acknowledge_payment_event(charge)
         if self.settings.notify_sales:
             kind = "🔁 Abonelik yenilendi" if renewal or payment.get("is_recurring") and not payment.get("is_first_recurring") \
                 else "💰 Yeni satış"
