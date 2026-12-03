@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stars Mağaza: Telegram kanalın ve grubun için Stars ile satış</title>
+<meta name="description" content="VIP kanal üyeliği, özel içerik ve dijital ürünleri Telegram Stars ile sat. Dijital teslimat otomatik; 30 günlük VIP üyeliği tek seferlik ödenir ve manuel yenilenir.">
+<style>
+  :root {
+    --bg: #fbfaf7; --surface: #ffffff; --ink: #16161a; --muted: #5d5f6b; --line: #e7e4dc;
+    --accent: #2a7fd4; --accent-ink: #ffffff; --star: #e9a21c; --star-soft: #fdf2d9;
+    --radius: 16px; color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111216; --surface: #1a1c22; --ink: #f1efe9; --muted: #a2a4ae; --line: #2a2d35;
+      --accent: #5aa4ee; --accent-ink: #0b1220; --star: #f3b53c; --star-soft: #2b2416; color-scheme: dark; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding-inline: 20px; }
+
+  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top, 0px); }
+  .bar { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 12px; }
+  .logo { font-weight: 750; font-size: 18px; text-decoration: none; color: var(--ink); display: flex; gap: 8px; align-items: center; }
+  .logo span { color: var(--star); }
+  nav { display: flex; gap: 22px; align-items: center; }
+  nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a:hover { color: var(--ink); }
+
+  .btn { display: inline-flex; align-items: center; gap: 8px; background: var(--accent); color: var(--accent-ink);
+    text-decoration: none; font-weight: 650; border-radius: 12px; padding: 13px 20px; font-size: 16px; }
+  .btn.small { padding: 8px 14px; font-size: 15px; }
+  .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+
+  .hero { padding-block: 72px 56px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }
+  .eyebrow { display: inline-block; background: var(--star-soft); color: var(--ink); border-radius: 999px;
+    padding: 5px 12px; font-size: 14px; font-weight: 600; }
+  h1 { font-size: clamp(34px, 5.2vw, 54px); line-height: 1.08; letter-spacing: -.02em; margin: 18px 0 18px; }
+  h1 em { font-style: normal; color: var(--star); }
+  .lead { font-size: 19px; color: var(--muted); max-width: 34em; margin: 0 0 28px; }
+  .ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+  .note { color: var(--muted); font-size: 14px; margin-top: 14px; }
+
+  /* phone mockup of the Mini App */
+  .phone { justify-self: center; width: min(300px, 100%); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 34px; padding: 14px; box-shadow: 0 30px 60px -30px rgba(0,0,0,.35); }
+  .screen { background: var(--bg); border-radius: 24px; padding: 16px 14px; display: grid; gap: 10px; }
+  .screen h4 { margin: 0 0 2px; font-size: 16px; }
+  .tabs { display: flex; gap: 16px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .tabs b { color: var(--accent); }
+  .item { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: grid; gap: 6px; }
+  .item strong { font-size: 15px; }
+  .item small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+  .item .row { display: flex; justify-content: space-between; align-items: center; }
+  .price { font-weight: 700; font-size: 14px; }
+  .pill { background: var(--accent); color: var(--accent-ink); font-size: 12.5px; font-weight: 650; border-radius: 8px; padding: 5px 11px; }
+  .tag { font-size: 11px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 999px; padding: 2px 8px; justify-self: start; }
+
+  section { padding-block: 64px; }
+  section + section { border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.4vw, 36px); letter-spacing: -.01em; line-height: 1.15; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 36px; max-width: 40em; }
+
+  .uses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card h3 { margin: 0 0 8px; font-size: 18px; }
+  .card p { margin: 0; color: var(--muted); font-size: 16px; }
+  .card .ico { font-size: 26px; margin-bottom: 10px; }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: s; }
+  .step { counter-increment: s; padding-top: 6px; }
+  .step::before { content: counter(s); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+    background: var(--star-soft); color: var(--ink); font-weight: 750; margin-bottom: 12px; }
+  .step h3 { margin: 0 0 6px; font-size: 18px; }
+  .step p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  .feats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px 40px; list-style: none; padding: 0; margin: 0; }
+  .feats li { padding-left: 30px; position: relative; }
+  .feats li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--star); font-weight: 800; }
+  .feats b { display: block; }
+  .feats span { color: var(--muted); font-size: 16px; }
+
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; }
+  details + details { margin-top: 10px; }
+  summary { cursor: pointer; font-weight: 650; }
+  details p { color: var(--muted); margin: 10px 0 0; font-size: 16px; }
+
+  .final { text-align: center; }
+  .final .sub { margin-inline: auto; }
+  .final .ctas { justify-content: center; }
+
+  footer { border-top: 1px solid var(--line); padding-block: 28px calc(28px + env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; padding-block: 44px 40px; gap: 40px; }
+    .uses, .steps { grid-template-columns: 1fr; }
+    .feats { grid-template-columns: 1fr; }
+    nav a:not(.btn) { display: none; }
+  }
+  .prices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; max-width: 760px; }
+  .prices .amount { font-size: 30px; font-weight: 700; margin: 6px 0 4px; }
+  .prices ul { margin: 14px 0 18px; padding-left: 18px; color: var(--muted); font-size: 16px; }
+  .prices li { margin: 4px 0; }
+  @media (max-width: 860px) { .prices { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<!-- İletişim adresini tek yerden değiştir: aşağıdaki tüm "data-contact" bağlantıları bu adrese gider. -->
+<script>window.CONTACT_URL = "https://t.me/SiyahKare";</script>
+
+<header>
+  <div class="wrap bar">
+    <a class="logo" href="#"><span>⭐</span> Stars Mağaza</a>
+    <nav>
+      <a href="#kimler">Kimler için</a>
+      <a href="#nasil">Nasıl çalışır</a>
+      <a href="#fiyat">Fiyatlar</a>
+      <a href="#sss">SSS</a>
+      <a class="btn small" data-contact href="#">Kurulum iste</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <span class="eyebrow">Telegram kanal ve grup sahipleri için</span>
+      <h1>Takipçilerin Telegram'dan çıkmadan <em>Stars</em> ile ödesin.</h1>
+      <p class="lead">VIP kanal üyeliği, özel içerik ve dijital ürünlerini botuna bağlı bir mağazadan sat.
+        Telegram Stars ödemesi ve dijital teslimat otomatik; VIP üyelik 30 günlüktür ve her dönem yeni, tek seferlik bir ödemeyle manuel yenilenir. İadeyi satıcı yönetir.</p>
+      <div class="ctas">
+        <a class="btn" data-contact href="#">Telegram'dan kurulum iste</a>
+        <a class="btn ghost" href="#nasil">Nasıl çalışır?</a>
+      </div>
+      <p class="note">Mağaza senin satıcı botuna bağlı çalışır. Ödeme güncellemeleri ve teslimat için worker sürekli açık olmalıdır; kazanç botunun Stars bakiyesine geçer.</p>
+    </div>
+
+    <div class="phone" aria-label="Mağaza ekranı örneği">
+      <div class="screen">
+        <h4>Kanal Mağazası</h4>
+        <div class="tabs"><b>Mağaza</b><span>Satın aldıklarım</span></div>
+        <div class="item">
+          <span class="tag">Aylık abonelik</span>
+          <strong>VIP Kulüp</strong>
+          <small>Özel kanala 30 günlük erişim. Otomatik tahsilat yok; dönem başına tek ödeme.</small>
+          <div class="row"><span class="price">⭐ 250</span><span class="pill">Satın al</span></div>
+        </div>
+        <div class="item">
+          <strong>Başlangıç Rehberi</strong>
+          <small>PDF rehber. Ödemeden hemen sonra açılır.</small>
+          <div class="row"><span class="price">⭐ 50</span><span class="pill">Satın al</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="kimler">
+    <div class="wrap">
+      <h2>Ne satabilirsin?</h2>
+      <p class="sub">Telegram, bot ve Mini App içinde satılan dijital ürün ve aboneliklerin Stars ile ödenmesini istiyor.
+        Stars Mağaza bu kurala uygun şekilde hazırlandı.</p>
+      <div class="uses">
+        <div class="card"><div class="ico">🔒</div><h3>VIP kanal ve grup üyeliği</h3>
+          <p>30 günlük erişim sat. Üye bitişten üç gün önce yeni bir Stars yenileme faturası alır. Yenileme olmazsa dönem sonunda erişim kaldırılır.</p></div>
+        <div class="card"><div class="ico">📚</div><h3>Rehber, kurs, şablon</h3>
+          <p>PDF, video bağlantısı ya da metin içerik. Ödemeden hemen sonra uygulamada açılır ve bot mesajı olarak gelir.</p></div>
+        <div class="card"><div class="ico">🎯</div><h3>Sinyal, analiz, özel içerik</h3>
+          <p>Premium içeriği veya dijital dosyaları sat. Alıcılar doğrulanmış Telegram MiniApp oturumunda kendi sipariş geçmişlerini görür.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="nasil">
+    <div class="wrap">
+      <h2>Nasıl çalışır?</h2>
+      <p class="sub">Kurulumda satıcı botu, Business bağlantısı ve ürün teslimat ayarları hazırlanır. Sonrasında mağaza bağlantısını paylaşabilirsin.</p>
+      <div class="steps">
+        <div class="step"><h3>Ürünlerini ekle</h3><p>Ad, açıklama, Stars fiyatı ve ödemeden sonra verilecek içerik ya da davet bağlantısı.</p></div>
+        <div class="step"><h3>Botunu ve mağazanı hazırla</h3><p>Satıcıya özel botu bağla, ürünlerini ve stok durumunu belirle, sonra public MiniApp mağaza bağlantını paylaş.</p></div>
+        <div class="step"><h3>Satışları izle</h3><p>Telegram Stars ödemesi doğrulanır; dijital teslimat bot üzerinden yapılır. VIP üyeliği tek seferliktir; yenileme faturası dönem bitişinden üç gün önce gönderilir.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Ödeme doğrulaması ve sipariş takibi</h2>
+      <p class="sub">Stars ödemeleri Telegram üzerinden alınır; sipariş ve teslimat durumu satıcı paneli ile alıcı MiniApp'inde izlenir.</p>
+      <ul class="feats">
+        <li><b>Her ödeme doğrulanır</b><span>Ödeme yalnızca doğru kişi, doğru ürün ve tam tutar için onaylanır.</span></li>
+        <li><b>Ödeme doğrulaması</b><span>Başarılı Telegram ödeme olayı, alıcı, Stars tutarı ve para birimi siparişle eşleştirilir; tekrarlanan bildirimler idempotent işlenir.</span></li>
+        <li><b>Teslimat hatası telafisi</b><span>Başarısız teslimat siparişte görünür ve çalışan satıcı worker yeniden dener. Satıcı desteği alıcıya gösterilir.</span></li>
+        <li><b>İletimi kısıtla</b><span>Botun gönderdiği teslimat mesajları Telegram'ın korumalı içerik seçeneğiyle yollanır; bu, ekran görüntüsü gibi kopyalama yollarını engellemez.</span></li>
+        <li><b>Satıcı panelinden iade</b><span>Yetkili satıcı Telegram Stars iadesini panelden başlatır; işlem denetlenir ve VIP erişiminin kaldırılması denenir.</span></li>
+        <li><b>Satıcı koşulları görünür</b><span>Mağazada destek iletişimi, iade politikası ve kullanım koşulları ödeme öncesinde gösterilir.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="fiyat">
+    <div class="wrap">
+      <h2>Fiyatlar</h2>
+      <p class="sub">Satıştan komisyon almayız: alıcıların ödediği Stars doğrudan senin botunun bakiyesine geçer.</p>
+      <div class="prices">
+        <div class="card"><h3>Kurulum</h3>
+          <div class="amount">150 $</div><p>Tek seferlik</p>
+          <ul><li>Bot açma ve mağazayı botuna bağlama</li><li>Ürünlerinin ve teslimat içeriklerinin yüklenmesi</li><li>Gerçek bir test ödemesi ve iadesi</li></ul>
+          <a class="btn" data-contact href="#">Kurulum iste</a></div>
+        <div class="card"><h3>Aylık bakım</h3>
+          <div class="amount">29 $<span style="font-size:16px;font-weight:400"> /ay</span></div><p>İstediğin zaman bırakabilirsin</p>
+          <ul><li>Sunucu, HTTPS ve sürekli açık çalışma</li><li>Güncellemeler ve yedekleme</li><li>Ödeme sorunu ve iade desteği</li></ul>
+          <a class="btn ghost" data-contact href="#">Soru sor</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="sss">
+    <div class="wrap">
+      <h2>Sık sorulanlar</h2>
+      <p class="sub">Stars ve kazanç hakkında bilmen gerekenler.</p>
+      <details><summary>Takipçilerim Stars'ı nereden alıyor?</summary>
+        <p>Telegram uygulaması içinden, App Store ya da Google Play üzerinden satın alırlar. Ödeme ekranında Stars yetmezse Telegram satın almayı kendisi önerir.</p></details>
+      <details><summary>Kazandığım Stars'ı nasıl paraya çeviririm?</summary>
+        <p>Stars, Telegram'ın Fragment platformu üzerinden çekilir. Güncel kur ve komisyonları Telegram belirler. Telegram, bakiyenin kullanılabilir hale gelmesi için 21 güne kadar bekletme uygulayabilir.</p></details>
+      <details><summary>VIP üyeliği otomatik yenilenir mi?</summary>
+        <p>Hayır. Her dönem için yeni, tek seferlik bir Telegram Stars ödemesi gerekir. Dönem bitişinden üç gün önce yenileme faturası gönderilir; ödeme yapılmazsa süre bitince kanal erişimi kaldırılır.</p></details>
+      <details><summary>Fiziksel ürün satabilir miyim?</summary>
+        <p>Hayır. Stars Mağaza dijital ürün ve abonelikler içindir. Fiziksel ürün ve hizmetler Stars dışındaki ödeme yollarıyla satılır.</p></details>
+      <details><summary>Bir botum yok, ne yapmalıyım?</summary>
+        <p>@BotFather üzerinden iki dakikada ücretsiz bot açılır. Kurulumda bu adımda da yardımcı oluyoruz.</p></details>
+      <details><summary>Ne tür içerik satılamaz?</summary>
+        <p>Telegram kurallarına ya da yerel mevzuata aykırı içerik satılamaz; bu, hesabının kapanmasına yol açar. İçerikten satıcı sorumludur.</p></details>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2>Kanalın için mağazanı açalım</h2>
+      <p class="sub">Ne satmak istediğini yaz, kurulumu birlikte yapalım. Satışlar, sen test edip onay verene kadar kapalı kalır.</p>
+      <div class="ctas"><a class="btn" data-contact href="#">Telegram'dan yaz</a></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>⭐ Stars Mağaza</span>
+    <span>Telegram, Telegram FZ-LLC'nin markasıdır. Bu hizmet Telegram ile bağlantılı değildir.</span>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll("[data-contact]").forEach(a => {
+    a.href = window.CONTACT_URL;
+    a.target = "_blank";
+    a.rel = "noopener";
+  });
+</script>
+</body>
+</html>
