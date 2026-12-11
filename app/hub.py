@@ -46,8 +46,8 @@ ROOT = Path(__file__).resolve().parents[1]
 WEBAPP_DIR = ROOT / "webapp"
 PANEL_DIR = ROOT / "panel"
 
-SHOP_UPDATES = ["message", "pre_checkout_query", "my_chat_member"]
-FORWARD_SHOP_UPDATES = ["message", "pre_checkout_query"]  # a forwarded bot keeps its own update set otherwise
+SHOP_UPDATES = ["message", "pre_checkout_query", "my_chat_member", "subscription"]
+FORWARD_SHOP_UPDATES = ["message", "pre_checkout_query", "subscription"]  # a forwarded bot keeps its own update set otherwise
 SHOP_COMMANDS = [
     {"command": "start", "description": "Mağazayı aç"},
     {"command": "orders", "description": "Satın aldıklarımı yeniden gönder"},
@@ -220,7 +220,7 @@ class Hub:
 
     # ------------------------------------------------------------------ tenant updates
     def _belongs_to_shop(self, tenant, store: Store, update: dict) -> bool:
-        query = update.get("pre_checkout_query")
+        query = update.get("pre_checkout_query") or update.get("subscription")
         if query:
             return store.order(query.get("invoice_payload", "")) is not None
         message = update.get("message")

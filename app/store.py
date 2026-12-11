@@ -117,7 +117,8 @@ class Store:
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(orders)")}
         for column, kind in (("channel", "INTEGER"), ("access_days", "INTEGER"), ("promo", "TEXT"),
                              ("gift", "INTEGER NOT NULL DEFAULT 0"), ("answer", "TEXT"),
-                             ("imported", "INTEGER NOT NULL DEFAULT 0")):
+                             ("imported", "INTEGER NOT NULL DEFAULT 0"),
+                             ("sub_state", "TEXT"), ("sub_state_at", "REAL")):
             if column not in columns:  # databases from before these fields
                 self.db.execute(f"ALTER TABLE orders ADD COLUMN {column} {kind}")
         if "segment" not in {row[1] for row in self.db.execute("PRAGMA table_info(broadcasts)")}:
@@ -165,6 +166,22 @@ class Store:
                 self.db.execute("INSERT OR IGNORE INTO channel_access(order_id,user,channel,invite,created) "
                                 "VALUES(?,?,?,NULL,?)", (order_id, user, product.channel_id, time.time()))
         return order_id
+
+    def set_sub_state(self, order_id: str, state: str, now: float | None = None) -> str | None:
+        """Telegram told us the user canceled, re-enabled or failed to pay a Stars subscription.
+        Returns the previous state; None also for 'never reported'."""
+        row = self.db.execute("SELECT sub_state FROM orders WHERE id=?", (order_id,)).fetchone()
+        with self.db:
+            self.db.execute("UPDATE orders SET sub_state=?, sub_state_at=? WHERE id=?",
+                            (state, time.time() if now is None else now, order_id))
+        return row["sub_state"] if row else None
+
+    def sub_state_counts(self, since: float, now: float) -> dict:
+        rows = self.db.execute("SELECT sub_state, COUNT(*) FROM orders WHERE sub_state IS NOT NULL "
+                               "AND sub_state_at>=? AND sub_state_at<? GROUP BY sub_state", (since, now)).fetchall()
+        counts = {"canceled": 0, "failed": 0, "active": 0}
+        counts.update({row[0]: row[1] for row in rows})
+        return counts
 
     def imported_access(self, user: int, product: str, now: float | None = None) -> bool:
         now = time.time() if now is None else now
@@ -772,8 +789,10 @@ class Store:
             f"SELECT o.title, COUNT(*) AS n FROM payments p JOIN orders o ON o.id=p.order_id "
             f"WHERE {live} AND p.stars>0 AND p.created>=? AND p.created<? GROUP BY o.title ORDER BY n DESC LIMIT 1",
             (since, now)).fetchone()
+        churn = self.sub_state_counts(since, now)
         return {"sales": sales[0], "stars": sales[1], "renewals": sales[2], "new_buyers": buyers,
-                "refunds": refunds, "active_subscriptions": subs, "top": top["title"] if top else None}
+                "refunds": refunds, "active_subscriptions": subs, "top": top["title"] if top else None,
+                "canceled": churn["canceled"], "failed": churn["failed"], "resumed": churn["active"]}
 
     # misc ------------------------------------------------------------------------
     def get_state(self, key: str, default: int = 0) -> int:

@@ -147,7 +147,7 @@ def test_connect_sets_webhook_menu_and_never_leaks_token(hub_client, world):
     bot = world.bots[TOKEN_A]
     (hook,) = bot.of("setWebhook")
     assert hook["url"] == f"https://hub.example.com/t/{shop['id']}/webhook" and len(hook["secret_token"]) >= 32
-    assert hook["allowed_updates"] == ["message", "pre_checkout_query", "my_chat_member"]
+    assert hook["allowed_updates"] == ["message", "pre_checkout_query", "my_chat_member", "subscription"]
     assert bot.of("setChatMenuButton")[0]["menu_button"]["web_app"]["url"] == "https://hub.example.com/s/shop200001bot"
     row = hub_client.hub.registry.tenant(shop["id"])
     assert TOKEN_A.encode() not in row["token_enc"] and hub_client.hub.registry.token(row) == TOKEN_A
@@ -458,7 +458,7 @@ def test_existing_backend_requires_confirmation_then_forwards(hub_client, world)
     shop = connect(hub_client, confirm_forward=True, forward_secret="ownersecret").json()
     assert shop["mode"] == "forward"
     bot = world.bots[TOKEN_A]
-    assert bot.of("setWebhook")[0]["allowed_updates"] == ["callback_query", "message", "pre_checkout_query"]
+    assert bot.of("setWebhook")[0]["allowed_updates"] == ["callback_query", "message", "pre_checkout_query", "subscription"]
     assert not bot.of("setChatMenuButton") and not bot.of("setMyCommands")
 
     shop = ready_shop(hub_client)  # reconnect keeps forward settings, adds products

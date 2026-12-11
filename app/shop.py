@@ -416,6 +416,39 @@ class StarsShop:
             except Exception as exc:  # noqa: BLE001 - a notice must never break a payment
                 log.warning("Yönetici bildirimi gönderilemedi: %s", type(exc).__name__)
 
+    async def _subscription_changed(self, event: dict, now: float | None = None) -> None:
+        """Bot API 10.2: the user canceled, re-enabled, or could not pay a Stars subscription.
+        Access itself follows the paid period (expiry, channel sweep); this keeps everyone informed."""
+        now = time.time() if now is None else now
+        user = (event.get("user") or {}).get("id")
+        state = event.get("state")
+        order = self.store.order(event.get("invoice_payload", ""))
+        if not order or order["user"] != user or state not in ("canceled", "active", "failed"):
+            return
+        previous = self.store.set_sub_state(order["id"], state, now)
+        if previous == state or (state == "active" and previous is None):
+            return  # repeated update, or nothing to report
+        until = self.store.access_until(order)
+        day = time.strftime("%d.%m.%Y", time.localtime(until)) if until else None
+        title = order["title"]
+        if state == "canceled":
+            text = (f"'{title}' aboneliğin yenilenmeyecek."
+                    + (f" Erişimin {day} tarihine kadar sürüyor." if day and until > now else "")
+                    + " Fikrini değiştirirsen Telegram'da Ayarlar › Stars › Abonelikler'den yeniden açabilirsin.\n\n"
+                    "Neden ayrıldığını tek cümleyle buraya yazarsan çok yardımcı olur 🙏")
+            notice = f"🚪 Abonelik iptal edildi: {title} · {_who(event.get('user') or {})}"
+        elif state == "failed":
+            text = (f"'{title}' aboneliğinin yenileme ödemesi alınamadı; Stars bakiyen yetmemiş olabilir. "
+                    "Stars yükleyip Telegram'da Ayarlar › Stars › Abonelikler'den aboneliği yeniden başlatabilirsin."
+                    + (f" Aksi halde erişimin {day} tarihinde biter." if day and until > now else ""))
+            notice = f"⚠️ Abonelik yenilemesi ödenemedi: {title} · {_who(event.get('user') or {})}"
+        else:
+            text = f"'{title}' aboneliğin yeniden aktif 🎉 Devam ettiğin için teşekkürler."
+            notice = f"🔁 Abonelik geri geldi: {title} · {_who(event.get('user') or {})}"
+        with contextlib.suppress(Exception):  # the user may have blocked the bot; the record above stays
+            await self.api("sendMessage", chat_id=user, text=text)
+        await self.notify_admins(notice)  # churn is worth a message even with sale notices off
+
     async def _membership(self, event: dict) -> None:
         """The bot was added to (or removed from) a channel or group: tell the admins its ID."""
         chat = event.get("chat") or {}
@@ -487,6 +520,9 @@ class StarsShop:
                  f"Satış: {report['sales']} · ⭐{report['stars']}",
                  f"Yeni müşteri: {report['new_buyers']} · Yenileme: {report['renewals']} · İade: {report['refunds']}",
                  f"Aktif abonelik: {report['active_subscriptions']}"]
+        if report["canceled"] or report["failed"] or report["resumed"]:
+            lines.append(f"İptal: {report['canceled']} · Ödenemeyen yenileme: {report['failed']} · "
+                         f"Geri dönen: {report['resumed']}")
         if report["top"]:
             lines.append(f"En çok satan: {report['top']}")
         await self.notify_admins("\n".join(lines))
@@ -599,6 +635,9 @@ class StarsShop:
             return
         if update.get("my_chat_member"):
             await self._membership(update["my_chat_member"])
+            return
+        if update.get("subscription"):
+            await self._subscription_changed(update["subscription"])
             return
         message = update.get("message") or {}
         sender = message.get("from") or {}

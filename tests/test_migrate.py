@@ -152,3 +152,47 @@ def test_username_is_resolved_from_people_who_talked_to_the_bot(api, store):
         result = run(shop.import_access("user_id;product;days\n@ayse_k;vip;10\n@yabanci;vip;10\n"))
         assert result["added"] == 1 and store.paid_orders(BUYER)[0]["imported"] == 1
         assert "hiç konuşmamış" in result["errors"][0]
+
+
+# ------------------------------------------------------------------ Bot API 10.2: subscription state changes
+def sub_event(order_id, state, user=BUYER):
+    return {"update_id": 900, "subscription": {"user": {"id": user, "first_name": "Ayşe"},
+                                               "invoice_payload": order_id, "state": state}}
+
+
+def test_subscription_cancel_fail_and_resume_are_reported_once(api, store):
+    with channel_client(api, store) as client:
+        order_id = order(client, "vip")
+        hook(client, paid(order_id, amount=100, charge="s1", subscription_expiration_date=int(time.time()) + 30 * 86400))
+        before = len(api.of("sendMessage"))
+        assert hook(client, sub_event(order_id, "canceled")).status_code == 200
+        user_msg, admin_msg = api.of("sendMessage")[before:]
+        assert user_msg["chat_id"] == BUYER and "yenilenmeyecek" in user_msg["text"] and "tarihine kadar" in user_msg["text"]
+        assert admin_msg["chat_id"] == ADMIN and "iptal" in admin_msg["text"]
+        hook(client, sub_event(order_id, "canceled"))  # Telegram may repeat itself
+        assert len(api.of("sendMessage")) == before + 2
+        hook(client, sub_event(order_id, "active"))
+        assert "yeniden aktif" in api.of("sendMessage")[-2]["text"]
+        hook(client, sub_event(order_id, "failed"))
+        assert "ödemesi alınamadı" in api.of("sendMessage")[-2]["text"]
+        report = store.summary(time.time() - 60, time.time() + 1)
+        assert (report["canceled"], report["failed"], report["resumed"]) == (0, 1, 0)  # latest state per order
+        # cancelling changes nothing about access: it ends with the paid period
+        assert client.get("/api/purchases", headers=headers()).json()[0]["status"] == "paid"
+
+
+def test_subscription_update_for_someone_else_or_unknown_order_is_ignored(api, store):
+    with channel_client(api, store) as client:
+        order_id = order(client, "vip")
+        hook(client, paid(order_id, amount=100, charge="s1", subscription_expiration_date=int(time.time()) + 30 * 86400))
+        before = len(api.of("sendMessage"))
+        hook(client, sub_event(order_id, "canceled", user=OTHER))
+        hook(client, sub_event("yok", "canceled"))
+        hook(client, sub_event(order_id, "paused"))
+        hook(client, sub_event(order_id, "active"))  # first report "active": nothing changed
+        assert len(api.of("sendMessage")) == before
+
+
+def test_hub_asks_telegram_for_subscription_updates():
+    from app.hub import FORWARD_SHOP_UPDATES, SHOP_UPDATES
+    assert "subscription" in SHOP_UPDATES and "subscription" in FORWARD_SHOP_UPDATES

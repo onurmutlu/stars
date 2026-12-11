@@ -30,7 +30,7 @@ async def setup(settings: HubSettings) -> None:
     api = hub.hub_api
     me = await api("getMe")
     await api("setWebhook", url=f"{settings.base_url}/hub/webhook", secret_token=settings.webhook_secret,
-              allowed_updates=["message", "pre_checkout_query"], drop_pending_updates=False)
+              allowed_updates=["message", "pre_checkout_query", "subscription"], drop_pending_updates=False)
     await api("setChatMenuButton", menu_button={
         "type": "web_app", "text": "Panel", "web_app": {"url": f"{settings.base_url}/panel"}})
     await api("setMyCommands", commands=HUB_COMMANDS)
