@@ -128,7 +128,7 @@ user_id;product;until
 555000111;kamp;2027-02-01
 ```
 
-- `user_id` Telegram'ın sayısal kimliği (`@kullaniciadi` değil). `product` bu mağazadaki ürün kimliği.
+- `user_id` Telegram'ın sayısal kimliği. Botla daha önce konuşmuş kişiler için `@kullaniciadi` da olur. `product` bu mağazadaki ürün kimliği.
 - `until`: `2027-01-15`, `15.01.2027`, `2027-01-15 18:00` ya da Unix zamanı. Yerine `days` (kalan gün) sütunu da olur.
   Boş bırakılırsa ömür boyu erişim (sadece süresiz tek seferlik ürünlerde; abonelik ve süreli ürün için tarih şart).
 - Ayraç `;`, `,` ya da sekme. İlk satır başlık. Tek seferde en fazla 5000 satır.

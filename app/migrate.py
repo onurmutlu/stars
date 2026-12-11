@@ -14,7 +14,8 @@ three days before it ends with a button to continue in Stars, and loses channel 
 (unless they renewed). Imported grants carry 0 Stars: they never count as sales, stock or reviews.
 
 Accepted columns (header names, any order, separated by ';', ',' or tab):
-    user / user_id / telegram_id / id         Telegram numeric user id (required)
+    user / user_id / telegram_id / id         Telegram numeric user id, or @username of someone who
+                                              already talked to this bot (required)
     product / product_id / urun               product id in this shop (required)
     until / expires / paid_until / bitis      YYYY-MM-DD, DD.MM.YYYY, "YYYY-MM-DD HH:MM" or a Unix time
     days / gun                                 alternatively: days left from today
@@ -24,11 +25,13 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
 
 MAX_ROWS = 5000
+USERNAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
 
 USER_COLUMNS = ("user", "user_id", "userid", "telegram_id", "tg_id", "id", "kullanici")
 PRODUCT_COLUMNS = ("product", "product_id", "urun", "ürün", "sku")
@@ -39,9 +42,10 @@ DAYS_COLUMNS = ("days", "days_left", "gun", "gün")
 @dataclass(frozen=True)
 class Grant:
     line: int
-    user: int
+    user: int | None  # None: look the person up by username among the bot's contacts
     product: str
     until: float | None  # None: lifetime (one-time products only)
+    username: str | None = None
 
 
 class MigrationError(ValueError):
@@ -97,9 +101,14 @@ def parse(text: str, now: float | None = None) -> tuple[list[Grant], list[str]]:
             continue
         cell = lambda col: row[col].strip() if col is not None and col < len(row) else ""  # noqa: E731
         try:
-            raw_user = cell(user_col).lstrip("@")
-            if not raw_user.isdigit():
-                raise MigrationError(f"kullanıcı kimliği sayı olmalı: '{raw_user}' (@kullaniciadi değil, sayısal ID)")
+            raw_user = cell(user_col)
+            username = None
+            if raw_user.lstrip("@").isdigit():
+                raw_user = raw_user.lstrip("@")
+            elif USERNAME.fullmatch(raw_user.lstrip("@")):
+                username = raw_user.lstrip("@").lower()
+            else:
+                raise MigrationError(f"kullanıcı anlaşılamadı: '{raw_user}' (sayısal Telegram ID ya da @kullaniciadi)")
             product = cell(product_col)
             if not product:
                 raise MigrationError("ürün boş")
@@ -111,11 +120,11 @@ def parse(text: str, now: float | None = None) -> tuple[list[Grant], list[str]]:
                 until = now + int(days) * 86400
             if until is not None and until <= now:
                 raise MigrationError("bitiş tarihi geçmiş: bu kişinin ödediği süre zaten bitmiş")
-            key = (int(raw_user), product)
+            key = (username or int(raw_user), product)
             if key in seen:
                 raise MigrationError("aynı kişi ve ürün tabloda iki kez var")
             seen.add(key)
-            grants.append(Grant(line, int(raw_user), product, until))
+            grants.append(Grant(line, None if username else int(raw_user), product, until, username))
         except MigrationError as exc:
             errors.append(f"Satır {line}: {exc}")
     return grants, errors

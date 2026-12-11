@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import csv
 import io
 import logging
@@ -510,6 +511,14 @@ class StarsShop:
             raise ShopError(str(exc)) from None
         ready, skipped = [], []
         for grant in grants:
+            if grant.user is None:
+                row = self.store.db.execute("SELECT user FROM contacts WHERE lower(username)=?",
+                                            (grant.username,)).fetchone()
+                if not row:
+                    errors.append(f"Satır {grant.line}: @{grant.username} bu botla hiç konuşmamış; sayısal ID gerekli "
+                                  "(ya da kişi önce botu açıp /start yazsın)")
+                    continue
+                grant = dataclasses.replace(grant, user=row["user"])
             product = self.products.get(grant.product)
             if not product:
                 errors.append(f"Satır {grant.line}: bu mağazada '{grant.product}' diye ürün yok")

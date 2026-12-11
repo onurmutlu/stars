@@ -27,12 +27,12 @@ def test_parser_reads_dates_days_and_separators():
 
 
 def test_parser_reports_bad_lines_and_keeps_good_ones():
-    table = ("user_id;product;until\nabc;vip;2027-01-01\n5;;2027-01-01\n6;vip;2020-01-01\n"
+    table = ("user_id;product;until\na b;vip;2027-01-01\n5;;2027-01-01\n6;vip;2020-01-01\n"
              "7;vip;31-31-2027\n8;vip;2027-03-01\n8;vip;2027-04-01\n9;vip;\n")
     grants, errors = migrate.parse(table, now=1_780_000_000)
     assert [g.user for g in grants] == [8, 9]
     assert len(errors) == 5
-    assert "sayısal ID" in errors[0] and "ürün boş" in errors[1] and "geçmiş" in errors[2]
+    assert "anlaşılamadı" in errors[0] and "ürün boş" in errors[1] and "geçmiş" in errors[2]
     assert "anlaşılamadı" in errors[3] and "iki kez" in errors[4]
     with pytest.raises(migrate.MigrationError):
         migrate.parse("123;vip;2027-01-01\n", now=NOW)  # no header
@@ -143,3 +143,12 @@ def test_panel_import_checks_then_imports_and_is_private(hub_client):
     assert hub_client.post(url, json={"table": table}, headers=panel(SELLER2)).status_code == 404
     bad = hub_client.post(url, json={"table": "sadece;metin"}, headers=panel())
     assert bad.status_code == 400 and "başlık" in bad.json()["detail"]
+
+
+def test_username_is_resolved_from_people_who_talked_to_the_bot(api, store):
+    with channel_client(api, store) as client:
+        shop = client.app.state.shop
+        store.touch_contact({"id": BUYER, "username": "Ayse_K"})
+        result = run(shop.import_access("user_id;product;days\n@ayse_k;vip;10\n@yabanci;vip;10\n"))
+        assert result["added"] == 1 and store.paid_orders(BUYER)[0]["imported"] == 1
+        assert "hiç konuşmamış" in result["errors"][0]
