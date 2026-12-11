@@ -221,6 +221,17 @@
             </select>
           </label>
         </div>
+        <p class="muted small" id="p-earn"></p>
+        <details class="small">
+          <summary>Eski kart fiyatından ⭐ hesapla</summary>
+          <label>Eski fiyat ($) <input id="p-old-usd" type="number" min="0.5" step="0.01" inputmode="decimal" placeholder="9.99"></label>
+          <div class="two">
+            <button class="btn ghost" id="p-same-buyer" type="button">Alıcı aynı ödesin</button>
+            <button class="btn ghost" id="p-same-me" type="button">Ben aynı kazanayım</button>
+          </div>
+          <p class="muted small">Yaklaşık değerler: alıcı uygulama içinde 1⭐ için ≈ $0.02 öder; sen çekimde 1⭐ için ≈ $0.013 alırsın
+            (Fragment → TON, kur değişir, 21 gün bekleme olabilir). TL ya da ₽ fiyatını önce dolara çevir.</p>
+        </details>
         <label class="check" id="p-flexible-wrap"><input id="p-flexible" type="checkbox">
           <span>İstediğin kadar öde <span class="muted">(fiyat en az tutar olur; alıcı daha fazlasını seçebilir: bağış, destek, bahşiş)</span></span></label>
         <label>Alıcıya sorulacak soru <span class="muted">(isteğe bağlı; ör. "E-posta adresin?", "Hangi gün uygunsun?")</span>

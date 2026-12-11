@@ -696,6 +696,24 @@
     const pad = (n) => String(n).padStart(2, "0");
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
+  // rough Stars economics: what a buyer pays in the app and what the seller gets when withdrawing via Fragment
+  const STAR_BUYER_USD = 0.02;
+  const STAR_SELLER_USD = 0.013;
+  const usd = (value) => "$" + (value < 10 ? value.toFixed(2) : Math.round(value).toLocaleString("tr-TR"));
+
+  function renderEarnings() {
+    const stars = parseInt($("p-stars").value, 10);
+    $("p-earn").textContent = stars > 0
+      ? `Alıcıya ≈ ${usd(stars * STAR_BUYER_USD)} · sana ≈ ${usd(stars * STAR_SELLER_USD)} (çekimde, yaklaşık)` : "";
+  }
+
+  function starsFromOldPrice(rate) {
+    const old = parseFloat(String($("p-old-usd").value).replace(",", "."));
+    if (!(old > 0)) return toast("Önce eski fiyatı dolar olarak yaz.");
+    $("p-stars").value = Math.max(1, Math.round(old / rate));
+    renderEarnings();
+  }
+
   function openProduct(p) {
     editing = p ? p.id : null;
     $("product-heading").textContent = p ? "Ürünü düzenle" : "Yeni ürün";
@@ -704,6 +722,7 @@
     $("p-title").value = p ? p.title : "";
     $("p-description").value = p ? p.description : "";
     $("p-stars").value = p ? p.stars : 50;
+    renderEarnings();
     $("p-kind").value = p ? p.kind : "one_time";
     $("p-content").value = p ? p.content : "";
     $("p-photo").value = p && p.photo_url ? p.photo_url : "";
@@ -806,6 +825,9 @@
     $("refresh-customers").addEventListener("click", () => guarded($("refresh-customers"), loadCustomers));
     $("promo-add").addEventListener("click", () => guarded($("promo-add"), addPromo));
     $("bc-send").addEventListener("click", () => guarded($("bc-send"), sendBroadcast));
+    $("p-stars").addEventListener("input", renderEarnings);
+    $("p-same-buyer").addEventListener("click", () => starsFromOldPrice(STAR_BUYER_USD));
+    $("p-same-me").addEventListener("click", () => starsFromOldPrice(STAR_SELLER_USD));
     $("imp-check").addEventListener("click", () => guarded($("imp-check"), checkImport));
     $("imp-run").addEventListener("click", () => guarded($("imp-run"), runImport));
     $("imp-table").addEventListener("input", () => { $("imp-run").disabled = $("imp-table").value.trim() !== importChecked; });
