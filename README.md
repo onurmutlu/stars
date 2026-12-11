@@ -259,7 +259,7 @@ satış, ⭐ toplamı, yeni müşteri, yenileme, iade, aktif abonelik ve en çok
 ## Bilinmesi gerekenler
 
 - **Güncellerken:** bu sürümle bot webhook'u `subscription` güncellemelerini de istiyor. Tek mağazada güncellemeden sonra
-  bir kez `python -m app.cli set-webhook` çalıştır. Hub, eski sürümle bağlanmış mağazaları açılışta kendisi yeniden
+  bir kez `python -m app.cli setup` çalıştır. Hub, eski sürümle bağlanmış mağazaları açılışta kendisi yeniden
   bağlar; hub botunun kendisi için bir kez `python -m app.hubcli setup` çalıştır.
 
 - **Kazanç:** Stars, Fragment üzerinden çekilir; Telegram'ın güncel kurunu ve komisyonlarını kontrol et.
