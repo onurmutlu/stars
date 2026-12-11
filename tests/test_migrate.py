@@ -196,3 +196,18 @@ def test_subscription_update_for_someone_else_or_unknown_order_is_ignored(api, s
 def test_hub_asks_telegram_for_subscription_updates():
     from app.hub import FORWARD_SHOP_UPDATES, SHOP_UPDATES
     assert "subscription" in SHOP_UPDATES and "subscription" in FORWARD_SHOP_UPDATES
+
+
+def test_hub_repoints_shops_set_by_an_older_version_once(hub_client):
+    import asyncio as _asyncio
+
+    from app.hub import SYNC_VERSION
+    shop = ready_shop(hub_client)
+    hub = hub_client.app.state.hub
+    registry = hub.registry
+    assert registry.tenant(shop["id"])["sync_version"] == SYNC_VERSION  # connecting syncs with the current version
+    with registry.db:
+        registry.db.execute("UPDATE tenants SET sync_version=1 WHERE id=?", (shop["id"],))
+    assert _asyncio.run(hub.resync_outdated()) == 1
+    assert registry.tenant(shop["id"])["sync_version"] == SYNC_VERSION
+    assert _asyncio.run(hub.resync_outdated()) == 0

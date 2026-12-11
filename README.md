@@ -12,6 +12,9 @@ Telegram, botlarda ve Mini App'lerde satılan dijital ürünlerin, aboneliklerin
   Telegram temasına uyar (açık/koyu), Türkçe ve İngilizce.
 - **Tek seferlik ürün ve aylık abonelik:** abonelikler Telegram'ın 30 günlük Star aboneliğiyle otomatik yenilenir;
   süre bitince erişim kendiliğinden kapanır.
+- **Abonelik durumu (Bot API 10.2):** kullanıcı aboneliği iptal ettiğinde, yeniden açtığında ya da yenileme ödemesi
+  başarısız olduğunda Telegram'ın `subscription` güncellemesiyle hem kullanıcıya (erişim ne zamana kadar, nasıl
+  yeniden açılır, iptal nedeni) hem yöneticiye haber verilir; günlük özette iptal ve ödenemeyen yenileme sayısı görünür.
 - **Güvenli ödeme akışı:**
   - Sipariş önce sunucuda oluşur; fatura `payload`'ı sipariş kimliğidir.
   - `pre_checkout_query` yalnızca aynı kullanıcı, `XTR`, tam tutar ve süresi dolmamış, ödenmemiş sipariş için onaylanır.
@@ -254,6 +257,10 @@ Her sabah `DAILY_SUMMARY_HOUR` (varsayılan 9, sunucu saati; `-1` kapatır) son 
 satış, ⭐ toplamı, yeni müşteri, yenileme, iade, aktif abonelik ve en çok satan ürün. Hiç hareket yoksa mesaj atmaz.
 
 ## Bilinmesi gerekenler
+
+- **Güncellerken:** bu sürümle bot webhook'u `subscription` güncellemelerini de istiyor. Tek mağazada güncellemeden sonra
+  bir kez `python -m app.cli set-webhook` çalıştır. Hub, eski sürümle bağlanmış mağazaları açılışta kendisi yeniden
+  bağlar; hub botunun kendisi için bir kez `python -m app.hubcli setup` çalıştır.
 
 - **Kazanç:** Stars, Fragment üzerinden çekilir; Telegram'ın güncel kurunu ve komisyonlarını kontrol et.
   Telegram, Stars bakiyesinin kullanılabilir hale gelmesi için 21 güne kadar bekletme uygulayabilir.

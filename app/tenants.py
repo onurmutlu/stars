@@ -207,7 +207,8 @@ class Registry:
                 self.db.execute(f"ALTER TABLE products ADD COLUMN {column} {kind}")
         tenant_columns = {row[1] for row in self.db.execute("PRAGMA table_info(tenants)")}
         for column, kind in (("referral_percent", "INTEGER NOT NULL DEFAULT 0"),
-                             ("cart_discount", "INTEGER NOT NULL DEFAULT 0"), ("sale_webhook", "TEXT")):
+                             ("cart_discount", "INTEGER NOT NULL DEFAULT 0"), ("sale_webhook", "TEXT"),
+                             ("sync_version", "INTEGER NOT NULL DEFAULT 0")):
             if column not in tenant_columns:
                 self.db.execute(f"ALTER TABLE tenants ADD COLUMN {column} {kind}")
         self.db.commit()
@@ -330,7 +331,7 @@ class Registry:
                     raise ConfigError("Yönlendirme gizli anahtarı yalnızca A-Z, a-z, 0-9, _ ve - içerebilir")
             elif key == "forward_updates":
                 value = json.dumps(sorted(set(value))) if value else None
-            elif key in ("last_sync", "last_sync_error"):
+            elif key in ("last_sync", "last_sync_error", "sync_version"):
                 pass
             else:
                 raise ConfigError(f"Değiştirilemez alan: {key}")

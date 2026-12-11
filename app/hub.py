@@ -47,7 +47,9 @@ WEBAPP_DIR = ROOT / "webapp"
 PANEL_DIR = ROOT / "panel"
 
 SHOP_UPDATES = ["message", "pre_checkout_query", "my_chat_member", "subscription"]
-FORWARD_SHOP_UPDATES = ["message", "pre_checkout_query", "subscription"]  # a forwarded bot keeps its own update set otherwise
+FORWARD_SHOP_UPDATES = ["message", "pre_checkout_query", "subscription"]
+# bump when the webhook settings above change: running shops are re-pointed once at startup
+SYNC_VERSION = 2  # a forwarded bot keeps its own update set otherwise
 SHOP_COMMANDS = [
     {"command": "start", "description": "Mağazayı aç"},
     {"command": "orders", "description": "Satın aldıklarımı yeniden gönder"},
@@ -200,8 +202,16 @@ class Hub:
             self.registry.update(tenant["id"], last_sync=time.time(), last_sync_error=exc.description[:300])
             log.warning("Kiracı %s Telegram'a bağlanamadı: %s", tenant["id"], exc.description)
             return False
-        self.registry.update(tenant["id"], last_sync=time.time(), last_sync_error=None)
+        self.registry.update(tenant["id"], last_sync=time.time(), last_sync_error=None, sync_version=SYNC_VERSION)
         return True
+
+    async def resync_outdated(self) -> int:
+        """Shops whose webhook was set by an older version (e.g. without subscription updates)."""
+        count = 0
+        for tenant in self.registry.all():
+            if tenant["status"] == "active" and (tenant["sync_version"] or 0) < SYNC_VERSION:
+                count += await self.sync(tenant)
+        return count
 
     async def remove(self, tenant) -> None:
         """Stop the shop. Payment records are kept for refunds; a forwarded bot gets its old webhook back."""
@@ -482,6 +492,10 @@ def create_hub_app(settings: HubSettings | None = None, registry: Registry | Non
     hub = Hub(settings, registry, api_factory, forwarder or http_forwarder, billing_store, store_factory)
 
     async def loop():
+        try:
+            await hub.resync_outdated()
+        except Exception as exc:  # noqa: BLE001 - a failed re-sync is retried at the next start
+            log.warning("Mağazalar yeniden senkronlanamadı: %s", type(exc).__name__)
         while True:
             await hub.redeliver_all()
             await asyncio.sleep(60)
