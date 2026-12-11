@@ -30,11 +30,15 @@ async def setup(settings: HubSettings) -> None:
     api = hub.hub_api
     me = await api("getMe")
     await api("setWebhook", url=f"{settings.base_url}/hub/webhook", secret_token=settings.webhook_secret,
-              allowed_updates=["message", "pre_checkout_query", "subscription"], drop_pending_updates=False)
+              allowed_updates=["message", "pre_checkout_query", "subscription", "managed_bot"],
+              drop_pending_updates=False)
     await api("setChatMenuButton", menu_button={
         "type": "web_app", "text": "Panel", "web_app": {"url": f"{settings.base_url}/panel"}})
     await api("setMyCommands", commands=HUB_COMMANDS)
     print(f"@{me['username']} hazır: webhook, panel butonu ve komutlar ayarlandı.")
+    if settings.managed_bots and not me.get("can_manage_bots"):
+        print("Uyarı: HUB_MANAGED_BOTS açık ama botta 'Bot Management' kapalı. @BotFather → botun → Bot Settings'ten aç; "
+              "yoksa 'Yeni mağaza botu oluştur' düğmesi çalışmaz.")
     if settings.bot_username and settings.bot_username.lower() != me["username"].lower():
         print(f"Uyarı: HUB_BOT_USERNAME={settings.bot_username} ama bot @{me['username']}.")
     for tenant in hub.registry.all():

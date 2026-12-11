@@ -265,6 +265,9 @@ class Hub:
 
     # ------------------------------------------------------------------ hub bot
     async def hub_update(self, update: dict) -> None:
+        if update.get("managed_bot"):
+            await self._managed_bot(update["managed_bot"])
+            return
         message = update.get("message") or {}
         sender = message.get("from") or {}
         text = message.get("text") or ""
@@ -302,6 +305,42 @@ class Hub:
         await self._say(owner, f"✅ @{tenant['username']} bağlandı (token mesajını sildim).\n"
                                f"Şimdi panelden ürün ekle, destek ve koşul metnini yaz, satışı aç.{warning}")
 
+    async def _managed_bot(self, event: dict) -> None:
+        """A seller created a bot through our button (or changed its token): fetch the token and connect it."""
+        owner = (event.get("user") or {}).get("id")
+        bot = event.get("bot") or {}
+        if not owner or not bot.get("id"):
+            return
+        existing = self.registry.by_bot(bot["id"])
+        if existing and existing["owner"] != owner:
+            log.warning("Yönetilen bot %s başka bir sahibe geçti; mağaza eski sahibinde kaldı", bot["id"])
+            return
+        try:
+            token = await self.hub_api("getManagedBotToken", user_id=bot["id"])
+            tenant = await self.connect(owner, token)
+        except (ShopError, TelegramError) as exc:
+            reason = exc.description if isinstance(exc, TelegramError) else str(exc)
+            await self.hub_api("sendMessage", chat_id=owner, text=f"❌ @{bot.get('username', '?')} bağlanamadı: {reason}",
+                               reply_markup={"remove_keyboard": True})
+            return
+        if existing and existing["status"] != "deleted":
+            return  # a token refresh: reconnected quietly
+        warning = f"\n⚠️ Telegram ayarı tamamlanamadı: {tenant['last_sync_error']}" if tenant["last_sync_error"] else ""
+        await self.hub_api("sendMessage", chat_id=owner, reply_markup={"remove_keyboard": True},
+                           text=f"✅ @{tenant['username']} hazır ve mağazana bağlandı. Token kopyalamana gerek kalmadı.{warning}")
+        await self._say(owner, "Şimdi panelden ürün ekle, destek ve koşul metnini yaz, satışı aç.")
+
+    async def _offer_new_bot(self, owner: int) -> None:
+        name = (self.settings.name or "Stars")[:20]
+        await self.hub_api(
+            "sendMessage", chat_id=owner,
+            text="Aşağıdaki düğmeye bas, botuna bir ad ve kullanıcı adı seç. Bot oluşunca mağazan otomatik bağlanır; "
+                 "@BotFather'a gidip token kopyalaman gerekmez.\n\n"
+                 "Zaten bir botun varsa token'ını buraya yapıştır; mevcut işlevleri bozulmaz.",
+            reply_markup={"keyboard": [[{"text": "🤖 Yeni mağaza botu oluştur",
+                                         "request_managed_bot": {"request_id": 1, "suggested_name": f"{name} Mağaza"}}]],
+                          "resize_keyboard": True, "one_time_keyboard": True})
+
     def buy_link(self) -> str:
         """Deep link that sells the license: the hub bot answers with a Stars invoice."""
         return f"https://t.me/{self.settings.bot_username}?start=lisans" if self.settings.bot_username else ""
@@ -336,7 +375,9 @@ class Hub:
         if command in ("/lisans", "/license", "/satinal") or (command == "/start" and argument == "lisans"):
             await self._license(owner)
             return
-        if command in ("/yenimagaza", "/newshop"):
+        if command in ("/yenimagaza", "/newshop") and self.settings.managed_bots:
+            await self._offer_new_bot(owner)
+        elif command in ("/yenimagaza", "/newshop"):
             await self._say(owner, "1) @BotFather → /newbot ile bir bot aç (ya da mevcut botunu kullan).\n"
                                    "2) Token'ı buraya yapıştır ya da panelde 'Mağaza bağla'ya gir.\n"
                                    "Stars doğrudan senin botunun bakiyesine yatar; Fragment'ten sen çekersin.")
@@ -359,7 +400,8 @@ class Hub:
                                    "• Ürünlerini ekle, Stars ile tek dokunuşla sat; ödeme, teslimat, abonelik ve iade otomatik.\n"
                                    "• Para doğrudan senin botuna yatar, biz dokunmayız.\n"
                                    "• Mevcut bir botun varsa onu da bağlayabilirsin, diğer işlevleri bozulmaz.\n\n"
-                                   "Başlamak için botunun token'ını buraya yapıştır ya da paneli aç.")
+                                   "Başlamak için botunun token'ını buraya yapıştır ya da paneli aç."
+                                   + ("\nHiç botun yoksa: /yenimagaza ile tek dokunuşta oluştur." if self.settings.managed_bots else ""))
 
     # ------------------------------------------------------------------ stats and background
     def stats(self, tenant) -> dict:

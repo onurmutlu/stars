@@ -6,7 +6,7 @@ import pytest
 
 from app import migrate
 from tests.conftest import ADMIN, BUYER, OTHER, headers, hook, paid
-from tests.test_hub import SELLER2, hub_client, panel, ready_shop, world  # noqa: F401  fixtures
+from tests.test_hub import SELLER, SELLER2, hub_client, panel, ready_shop, world  # noqa: F401  fixtures
 from tests.test_shop import channel_client, order
 
 NOW = 1_800_000_000.0  # a fixed moment for the parser
@@ -211,3 +211,42 @@ def test_hub_repoints_shops_set_by_an_older_version_once(hub_client):
     assert _asyncio.run(hub.resync_outdated()) == 1
     assert registry.tenant(shop["id"])["sync_version"] == SYNC_VERSION
     assert _asyncio.run(hub.resync_outdated()) == 0
+
+
+# ------------------------------------------------------------------ Bot API 9.6: one-tap shop bots for sellers
+def managed_update(bot_id, owner=SELLER2, update_id=950):
+    return {"update_id": update_id, "managed_bot": {"user": {"id": owner, "first_name": "Satıcı"},
+                                                     "bot": {"id": bot_id, "is_bot": True, "username": f"Shop{bot_id}Bot"}}}
+
+
+def test_seller_creates_a_shop_bot_with_one_tap(world):
+    from fastapi.testclient import TestClient
+
+    from tests.test_hub import HUB_TOKEN, TOKEN_C, build, hub_hook, text_update
+    with TestClient(build(world, managed_bots=True)) as client:
+        hub = client.app.state.hub
+        hub_hook(client, text_update("/yenimagaza", SELLER2))
+        offer = world.bots[HUB_TOKEN].of("sendMessage")[-1]
+        button = offer["reply_markup"]["keyboard"][0][0]
+        assert button["request_managed_bot"]["request_id"] == 1
+        world.managed[200003] = TOKEN_C
+        assert hub_hook(client, managed_update(200003)).status_code == 200
+        (tenant,) = hub.registry.tenants_of(SELLER2)
+        assert tenant["username"] == "shop200003bot" and tenant["owner"] == SELLER2
+        assert world.bots[TOKEN_C].of("setWebhook")  # pointed at the hub like a pasted token
+        done = [m for m in world.bots[HUB_TOKEN].of("sendMessage") if m.get("reply_markup") == {"remove_keyboard": True}]
+        assert done and "hazır" in done[-1]["text"]
+        # the same event again (e.g. a token refresh) reconnects quietly
+        before = len(world.bots[HUB_TOKEN].of("sendMessage"))
+        hub_hook(client, managed_update(200003, update_id=951))
+        assert len(world.bots[HUB_TOKEN].of("sendMessage")) == before
+        # someone else cannot take the shop over by becoming the bot's owner
+        hub_hook(client, managed_update(200003, owner=SELLER, update_id=952))
+        assert hub.registry.by_bot(200003)["owner"] == SELLER2
+
+
+def test_without_managed_bots_the_old_instructions_stay(hub_client, world):
+    from tests.test_hub import HUB_TOKEN, hub_hook, text_update
+    hub_hook(hub_client, text_update("/yenimagaza", SELLER2))
+    message = world.bots[HUB_TOKEN].of("sendMessage")[-1]
+    assert "@BotFather" in message["text"] and "keyboard" not in message.get("reply_markup", {})

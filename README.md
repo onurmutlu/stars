@@ -42,6 +42,10 @@ panelden ürünlerini ekler, satışı açar. Kod, sunucu ya da HTTPS kurmaz.
   Onaylanınca mağaza güncellemelerini (kendi faturaları, ödemeleri, iadeleri, `/magaza`, `/orders`, `/paysupport`, `/terms`)
   hub işler, geri kalan her güncelleme eski webhook adresine aynen iletilir. Menü butonu ve komutlara dokunulmaz.
   Mağaza kaldırılınca eski webhook geri yüklenir.
+- **Tek dokunuşla mağaza botu (Bot API 9.6, yönetilen botlar):** `HUB_MANAGED_BOTS=true` iken `/yenimagaza` bir düğme
+  gösterir; satıcı botuna ad ve kullanıcı adı seçer, bot oluşunca hub token'ı Telegram'dan kendisi alır ve mağazayı
+  bağlar. @BotFather'a gidip token kopyalamak gerekmez. Önce @BotFather'da hub botu için "Bot Management" açılmalı;
+  `hubcli setup` kapalıysa uyarır. Mevcut botu olanlar token yapıştırmaya devam eder.
 - **Satıcı paneli (Mini App):** mağaza bağlama, ürün ekle/düzenle/kaldır, destek ve koşul metni, satış aç/kapat,
   son 30 gün ve toplam Stars, alıcı sayısı, son ödemeler, tek dokunuşla iade, bekleyen ödeme sorunları, Pro'ya geçiş.
 - **Ayrım ve güvenlik:** bot token'ları `HUB_MASTER_KEY` ile şifreli saklanır, hiçbir API'de dönmez; her mağazanın ayrı

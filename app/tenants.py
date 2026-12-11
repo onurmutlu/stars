@@ -129,6 +129,9 @@ class HubSettings:
     pro_shops: int = 5
     pro_products: int = 100
     init_data_max_age: int = 86400
+    # Bot API 9.6 managed bots: sellers create a shop bot with one tap, no BotFather token copying.
+    # Needs "Bot Management" turned on for the hub bot in @BotFather first.
+    managed_bots: bool = False
 
     @classmethod
     def from_env(cls) -> "HubSettings":
@@ -155,6 +158,7 @@ class HubSettings:
             free_products=int(env("HUB_FREE_PRODUCTS", "3")),
             pro_shops=int(env("HUB_PRO_SHOPS", "5")),
             pro_products=int(env("HUB_PRO_PRODUCTS", "100")),
+            managed_bots=_bool(env("HUB_MANAGED_BOTS", "false")),
         )
         settings.check()
         return settings

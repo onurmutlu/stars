@@ -41,6 +41,8 @@ class FakeBot:
             return f"https://t.me/$inv-{self.bot_id}-{payload['payload']}"
         if method in ("sendMessage", "forwardMessage", "copyMessage"):
             return {"message_id": 700 + len(self.calls)}
+        if method == "getManagedBotToken":
+            return self.world.managed[payload["user_id"]]
         if method == "getChatMember":
             return self.world.members.get((self.token, payload["chat_id"]), {"status": "left"})
         return True
@@ -53,6 +55,7 @@ class World:
     def __init__(self):
         self.bots, self.invalid, self.fail, self.webhooks, self.forwarded = {}, set(), {}, {}, []
         self.members = {}
+        self.managed = {}  # managed bot id -> token the hub bot can fetch
 
     def factory(self, token):
         self.bots.setdefault(token, FakeBot(token, self))
