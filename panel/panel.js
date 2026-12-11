@@ -202,6 +202,10 @@
     loadSources().catch(() => {});
     loadSales().catch(() => {});
     loadReviews().catch(() => {});
+    $("imp-result").replaceChildren();
+    $("imp-run").disabled = true;
+    importChecked = "";
+    loadImportStats().catch(() => {});
   }
 
   // ---------------------------------------------------------------- sources and reviews
@@ -340,6 +344,61 @@
     $("bc-text").value = "";
     toast(`📣 ${fmtNum(state.queued)} kişiye gönderiliyor.`);
     renderBroadcast(state);
+  }
+
+  // ---------------------------------------------------------------- moving old customers to Stars
+  let importChecked = "";
+
+  function renderImportStats(stats) {
+    $("imp-stats").textContent = stats && stats.imported
+      ? `Aktarılan: ${fmtNum(stats.imported)} · hâlâ eski dönemde: ${fmtNum(stats.active)} · Stars ile devam eden: ${fmtNum(stats.converted)}`
+      : "";
+  }
+
+  async function loadImportStats() {
+    renderImportStats(await api(`/panel/api/shops/${shop.id}/import`));
+  }
+
+  function renderImport(result) {
+    const lines = [];
+    if (result.dry_run) {
+      lines.push(`✅ ${fmtNum(result.ready)} kişi aktarılmaya hazır.`);
+    } else {
+      lines.push(`✅ ${fmtNum(result.added)} kişi aktarıldı.`);
+      if (result.notified || result.unreached) {
+        lines.push(`✉️ ${fmtNum(result.notified)} kişiye mesaj gitti, ${fmtNum(result.unreached)} kişiye gidemedi (botu açmamış).`);
+      }
+    }
+    if (result.skipped.length) lines.push(`· ${fmtNum(result.skipped.length)} kişi zaten aktarılmış.`);
+    for (const error of result.errors.slice(0, 15)) lines.push(`✗ ${error}`);
+    if (result.errors.length > 15) lines.push(`… ve ${fmtNum(result.errors.length - 15)} hata daha.`);
+    $("imp-result").replaceChildren(...lines.map((line) => el("div", "", line)));
+    if (result.stats) renderImportStats(result.stats);
+  }
+
+  async function checkImport() {
+    const table = $("imp-table").value.trim();
+    if (!table) return toast("Önce tabloyu yapıştır.");
+    const result = await api(`/panel/api/shops/${shop.id}/import`, json("POST", { table, dry_run: true }));
+    importChecked = result.ready ? table : "";
+    $("imp-run").disabled = !result.ready;
+    renderImport(result);
+  }
+
+  async function runImport() {
+    const table = $("imp-table").value.trim();
+    if (table !== importChecked) {
+      $("imp-run").disabled = true;
+      return toast("Tablo değişti. Önce yeniden 'Kontrol et'.");
+    }
+    if (!(await confirmBox("Bu kişiler aktarılsın mı? Her biri ödediği süre boyunca erişim alır."))) return;
+    const result = await api(`/panel/api/shops/${shop.id}/import`,
+      json("POST", { table, dry_run: false, notify: $("imp-notify").checked }));
+    importChecked = "";
+    $("imp-run").disabled = true;
+    $("imp-table").value = "";
+    renderImport(result);
+    toast("Aktarım tamam ✅");
   }
 
   // ---------------------------------------------------------------- customers (CRM)
@@ -707,6 +766,9 @@
     $("refresh-customers").addEventListener("click", () => guarded($("refresh-customers"), loadCustomers));
     $("promo-add").addEventListener("click", () => guarded($("promo-add"), addPromo));
     $("bc-send").addEventListener("click", () => guarded($("bc-send"), sendBroadcast));
+    $("imp-check").addEventListener("click", () => guarded($("imp-check"), checkImport));
+    $("imp-run").addEventListener("click", () => guarded($("imp-run"), runImport));
+    $("imp-table").addEventListener("input", () => { $("imp-run").disabled = $("imp-table").value.trim() !== importChecked; });
     $("bc-segment").addEventListener("change", () => loadBroadcast().catch((e) => toast(e.message)));
     $("save-product").addEventListener("click", () => guarded($("save-product"), saveProduct));
     $("resync").addEventListener("click", () => guarded($("resync"), async () => {

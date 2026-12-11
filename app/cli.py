@@ -5,6 +5,8 @@
     python -m app.cli issues           # payments that need a refund or manual delivery
     python -m app.cli refund CHARGE_ID [--yes]
     python -m app.cli check            # validate settings and products.json
+    python -m app.cli import-access musteriler.csv [--dry-run] [--notify]
+                                       # customers who paid in the old payment system keep their access
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ import logging
 from datetime import datetime
 
 from .config import Settings, load_products
-from .shop import StarsShop, process_update
+from .shop import ShopError, StarsShop, process_update
 from .store import Store
 from .telegram import BotAPI
 
@@ -92,6 +94,37 @@ async def refund(settings: Settings, charge: str, yes: bool) -> None:
         await api.close()
 
 
+def print_import(result: dict) -> None:
+    for line in result["errors"]:
+        print(f"  ✗ {line}")
+    for line in result["skipped"]:
+        print(f"  · {line}")
+    if result["dry_run"]:
+        print(f"Deneme: {result['ready']} kişi aktarılacak, {len(result['skipped'])} zaten var, "
+              f"{len(result['errors'])} hatalı satır. Değişiklik yapılmadı; aktarmak için --dry-run olmadan çalıştır.")
+        return
+    print(f"{result['added']} kişi aktarıldı, {len(result['skipped'])} zaten vardı, {len(result['errors'])} hatalı satır.")
+    if result["notified"] or result["unreached"]:
+        print(f"Bilgilendirme: {result['notified']} kişiye gitti, {result['unreached']} kişiye gitmedi "
+              "(botu hiç açmamış ya da engellemiş; süreleri yine de geçerli).")
+
+
+async def import_access(settings: Settings, path: str, notify: bool, dry_run: bool) -> None:
+    from pathlib import Path
+    text = Path(path).read_text(encoding="utf-8-sig")
+    api = BotAPI(settings.bot_token)
+    store = Store(settings.db_path)
+    try:
+        shop = StarsShop(api, settings, load_products(settings.products_path), store)
+        try:
+            print_import(await shop.import_access(text, notify=notify, dry_run=dry_run))
+        except ShopError as exc:
+            raise SystemExit(f"Aktarılamadı: {exc}") from None
+    finally:
+        store.close()
+        await api.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -102,6 +135,10 @@ def main() -> None:
     r = sub.add_parser("refund")
     r.add_argument("charge")
     r.add_argument("--yes", action="store_true")
+    m = sub.add_parser("import-access")
+    m.add_argument("file")
+    m.add_argument("--notify", action="store_true", help="aktarılan herkese 'artık Stars ile' mesajı gönder")
+    m.add_argument("--dry-run", action="store_true", help="sadece kontrol et, hiçbir şeyi değiştirme")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     settings = Settings.from_env()
@@ -113,6 +150,8 @@ def main() -> None:
         issues(settings)
     elif args.cmd == "refund":
         asyncio.run(refund(settings, args.charge, args.yes))
+    elif args.cmd == "import-access":
+        asyncio.run(import_access(settings, args.file, args.notify, args.dry_run))
     elif args.cmd == "check":
         products = load_products(settings.products_path)
         print(f"Ayarlar geçerli. {len(products)} ürün: " + ", ".join(products))

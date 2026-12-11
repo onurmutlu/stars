@@ -109,7 +109,8 @@ class Store:
         self.db.executescript(SCHEMA)
         columns = {row[1] for row in self.db.execute("PRAGMA table_info(orders)")}
         for column, kind in (("channel", "INTEGER"), ("access_days", "INTEGER"), ("promo", "TEXT"),
-                             ("gift", "INTEGER NOT NULL DEFAULT 0"), ("answer", "TEXT")):
+                             ("gift", "INTEGER NOT NULL DEFAULT 0"), ("answer", "TEXT"),
+                             ("imported", "INTEGER NOT NULL DEFAULT 0")):
             if column not in columns:  # databases from before these fields
                 self.db.execute(f"ALTER TABLE orders ADD COLUMN {column} {kind}")
         if "segment" not in {row[1] for row in self.db.execute("PRAGMA table_info(broadcasts)")}:
@@ -133,6 +134,40 @@ class Store:
                  promo, int(gift), answer),
             )
         return order_id
+
+    def add_imported(self, user: int, product, until: float | None, access_days: int | None) -> str:
+        """A customer who paid in the old payment system: access until `until` (None: lifetime), 0 Stars.
+        The order is a timed one-time pass, so the usual reminder, expiry and renewal logic applies."""
+        order_id = self.create_order(user, product, stars=0)
+        charge = f"import:{user}:{product.id}:{uuid.uuid4().hex[:10]}"
+        with self.db:
+            self.db.execute("UPDATE orders SET kind='one_time', access_days=?, imported=1, delivered=1 WHERE id=?",
+                            (access_days, order_id))
+            self.db.execute(
+                "INSERT INTO payments(charge,order_id,user,stars,created,expires,recurring) VALUES(?,?,?,0,?,?,0)",
+                (charge, order_id, user, time.time(), until))
+            self.db.execute("UPDATE orders SET paid=1 WHERE id=?", (order_id,))
+            if getattr(product, "channel_id", None):
+                # already a member: no invite, but tracked so access ends with the paid period
+                self.db.execute("INSERT OR IGNORE INTO channel_access(order_id,user,channel,invite,created) "
+                                "VALUES(?,?,?,NULL,?)", (order_id, user, product.channel_id, time.time()))
+        return order_id
+
+    def imported_access(self, user: int, product: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        return any(o["imported"] and self.has_access(o, now)
+                   for o in self.paid_orders(user) if o["product"] == product)
+
+    def import_stats(self, now: float | None = None) -> dict:
+        """Moved customers: how many still on their old period, and how many already continued in Stars."""
+        now = time.time() if now is None else now
+        rows = self.db.execute("SELECT * FROM orders WHERE imported=1 AND paid=1").fetchall()
+        active = sum(1 for o in rows if self.has_access(o, now))
+        users = {(o["user"], o["product"]) for o in rows}
+        converted = sum(1 for user, product in users if self.db.execute(
+            "SELECT 1 FROM payments p JOIN orders o ON o.id=p.order_id WHERE o.user=? AND o.product=? AND p.stars>0 "
+            "AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.charge=p.charge)", (user, product)).fetchone())
+        return {"imported": len(rows), "active": active, "converted": converted}
 
     def order(self, order_id: str):
         return self.db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone()
@@ -204,6 +239,7 @@ class Store:
         return self.db.execute(
             "SELECT COUNT(DISTINCT o.id) FROM orders o JOIN payments p ON p.order_id=o.id WHERE o.product=? "
             "AND p.charge NOT LIKE '%:gift' "  # a claimed gift is the same unit the giver bought
+            "AND p.charge NOT LIKE 'import:%' "  # customers moved from the old payment system
             "AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.charge=p.charge)", (product,)).fetchone()[0]
 
     def paid_orders(self, user: int):

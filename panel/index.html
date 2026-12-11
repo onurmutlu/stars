@@ -131,6 +131,27 @@
       </article>
       <div id="broadcasts" class="list"></div>
 
+      <div class="section-head">
+        <h2>Stars'a geçiş</h2>
+      </div>
+      <article class="card form">
+        <p class="muted small">Eskiden kartla (ЮKassa, Robokassa, Stripe, iyzico…) ödeme almış müşterilerin, ödedikleri süre bitene kadar
+          erişimlerini korur. Süre bitmeden 3 gün önce "Stars ile devam et" hatırlatması alırlar; kanal ürünlerinde süre bitince
+          kanaldan çıkarılırlar (Stars ile yenilemedilerse). Eski sistemden tabloyu dışa aktar, buraya yapıştır.</p>
+        <p class="muted small">Biçim: ilk satır başlık. <b>user_id;product;until</b> → <b>123456789;vip-club;2027-01-15</b>.
+          Bitiş yerine <b>days</b> (kalan gün) de olur. Ömür boyu tek seferlik ürünlerde bitişi boş bırak.</p>
+        <textarea id="imp-table" rows="5" spellcheck="false" placeholder="user_id;product;until&#10;123456789;vip-club;2027-01-15"></textarea>
+        <label class="check"><input id="imp-notify" type="checkbox" checked>
+          <span>Aktarılanlara "artık Stars ile ödeme alıyoruz, erişimin şu tarihe kadar devam ediyor" mesajı gönder
+            <span class="muted">(botunu hiç açmamış kişilere gidemez; süreleri yine de geçerli)</span></span></label>
+        <div class="two">
+          <button class="btn wide ghost" id="imp-check">Kontrol et</button>
+          <button class="btn wide" id="imp-run" disabled>Aktar</button>
+        </div>
+        <div id="imp-result" class="muted small"></div>
+        <p class="muted small" id="imp-stats"></p>
+      </article>
+
       <h2>Ayarlar</h2>
       <article class="card form">
         <label>Mağaza adı <input id="f-shop-name" maxlength="64"></label>

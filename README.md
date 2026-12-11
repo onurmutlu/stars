@@ -69,10 +69,11 @@ app/
   cli.py        setup / poll / issues / refund / check
   hub.py        çok kiracılı sunucu: kiracı mağazaları, ana bot, satıcı paneli API'si, yönlendirme
   tenants.py    kiracı kaydı, şifreli token, planlar, ürün kataloğu
-  hubcli.py     keys / check / setup / tenants / suspend / unsuspend
+  hubcli.py     keys / check / setup / tenants / suspend / unsuspend / import
+  migrate.py    eski ödeme sisteminden müşteri tablosunu okuma (Stars'a geçiş)
 webapp/         alıcı Mini App'i (derleme gerektirmeyen HTML/CSS/JS; tek mağaza ve hub ortak)
 panel/          satıcı paneli Mini App'i
-tests/          67 test: imza, ödeme kuralları, iade, abonelik, webhook, kiracı ayrımı, planlar, yönlendirme
+tests/          154 test: imza, ödeme kuralları, iade, abonelik, webhook, kiracı ayrımı, planlar, yönlendirme, geçiş
 ```
 
 ## Kurulum
@@ -113,6 +114,41 @@ tests/          67 test: imza, ödeme kuralları, iade, abonelik, webhook, kirac
 
 Webhook kurmadan yerelde denemek için: `python -m app.cli poll` (bot API'den güncellemeleri çeker; webhook
 ayarlıysa çalışmayı reddeder).
+
+## Stars'a geçiş: mevcut müşterileri taşımak
+
+Kartla (ЮKassa, Robokassa, Stripe, iyzico…) satış yapan bir bot Stars'a geçtiğinde, o güne kadar ödemiş müşteriler
+ödediklerini kaybetmemeli. Eski sistemden müşteri listesini tablo olarak al ve içe aktar:
+
+```
+user_id;product;until
+123456789;vip-club;2027-01-15
+987654321;rehber;
+555000111;kamp;2027-02-01
+```
+
+- `user_id` Telegram'ın sayısal kimliği (`@kullaniciadi` değil). `product` bu mağazadaki ürün kimliği.
+- `until`: `2027-01-15`, `15.01.2027`, `2027-01-15 18:00` ya da Unix zamanı. Yerine `days` (kalan gün) sütunu da olur.
+  Boş bırakılırsa ömür boyu erişim (sadece süresiz tek seferlik ürünlerde; abonelik ve süreli ürün için tarih şart).
+- Ayraç `;`, `,` ya da sekme. İlk satır başlık. Tek seferde en fazla 5000 satır.
+
+Ne olur:
+- Her kişi ödediği tarihe kadar erişim alır (Mini App kütüphanesinde görünür). Kanal ürünlerinde zaten üye oldukları için
+  davet linki gitmez, ama süre bitince yenilemedilerse kanaldan çıkarılırlar.
+- `--notify` ile herkese "artık Stars ile ödeme alıyoruz, erişimin şu tarihe kadar devam ediyor" mesajı gider. Botu hiç
+  açmamış kişilere Telegram mesaj göndermeye izin vermez; onların süresi yine de geçerlidir.
+- Süre bitmeden 3 gün önce "⭐ Stars ile devam et" düğmeli hatırlatma gider; bu günlerde Stars ile alırlarsa kesinti olmaz.
+- Aktarılanlar 0 ⭐'dır: satış, stok, rapor ve yorum isteğine sayılmaz. Aynı tabloyu tekrar çalıştırmak kimseyi iki kez eklemez.
+- Aktarılmış bir kaydı "iade" etmek Stars iadesi yapmaz, sadece erişimi geri alır.
+
+```bash
+python -m app.cli import-access musteriler.csv --dry-run          # sadece kontrol: kaç kişi, hangi satırlar hatalı
+python -m app.cli import-access musteriler.csv --notify           # aktar ve haber ver
+python -m app.hubcli import TENANT_ID musteriler.csv --notify     # hub'da bir mağaza için (anahtar teslim hizmet)
+```
+
+Hub'da satıcı aynı işi panelden yapar: **Stars'a geçiş** bölümünde tabloyu yapıştırır, "Kontrol et", sonra "Aktar".
+Panel kaç kişinin hâlâ eski döneminde olduğunu ve kaçının Stars ile devam ettiğini gösterir.
 
 ## Operatör işleri
 
@@ -239,9 +275,15 @@ A ready-to-deploy Telegram **Mini App shop for Telegram Stars (XTR)**: one-time 
 subscriptions, server-side `initData` verification, strict pre-checkout validation, idempotent payment recording,
 operator queue for unmatched payments, delivery with retries, refunds (admin command, CLI and Telegram-initiated),
 and the required `/paysupport` and `/terms` commands. FastAPI + SQLite backend, no-build HTML/JS front end,
-Docker setup and 67 tests. Configure `.env` and `products.json`, run `python -m app.cli setup`, done.
+Docker setup and 154 tests. Configure `.env` and `products.json`, run `python -m app.cli setup`, done.
 
 **Hub mode** (`app.hub`) rents the same shop to other bot owners: they connect their own bot token in a seller panel
 Mini App, Stars go straight to their bot balance, and the platform sells a monthly Pro plan as a Star subscription.
 Tokens are encrypted at rest, each tenant has its own database file, webhook path and secret, and bots that already
 have a backend can be connected in forward mode (non-shop updates are relayed to their original webhook).
+
+**Moving paying customers to Stars** (`app.migrate`): import a `user_id;product;until` table exported from the old card
+provider. Each customer keeps access until the date they paid for, can be told the shop now takes Stars, gets a
+"continue with Stars" reminder three days before the end, and is removed from the private channel if they do not renew.
+Imported grants carry 0 Stars and never count as sales. CLI: `python -m app.cli import-access file.csv --dry-run|--notify`,
+hub: `python -m app.hubcli import TENANT_ID file.csv` or the seller panel.

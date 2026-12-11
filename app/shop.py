@@ -23,6 +23,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Awaitable, Callable
 
+from . import migrate
 from .config import SUBSCRIPTION_PERIOD, Product, Settings
 from .store import Store
 from .telegram import TelegramError
@@ -486,6 +487,72 @@ class StarsShop:
             except Exception as exc:  # noqa: BLE001 - one job must not stop the others
                 log.error("Arka plan işi %s hatası: %s", job.__name__, type(exc).__name__)
 
+    # ------------------------------------------------------------------ moving to Stars
+    def check_import(self, text: str, now: float | None = None) -> tuple[list, list[str], list[str]]:
+        """(grants that can be added, lines skipped because already there, errors) — changes nothing."""
+        now = time.time() if now is None else now
+        try:
+            grants, errors = migrate.parse(text, now)
+        except migrate.MigrationError as exc:
+            raise ShopError(str(exc)) from None
+        ready, skipped = [], []
+        for grant in grants:
+            product = self.products.get(grant.product)
+            if not product:
+                errors.append(f"Satır {grant.line}: bu mağazada '{grant.product}' diye ürün yok")
+            elif grant.until is None and (product.kind == "subscription" or product.access_days):
+                errors.append(f"Satır {grant.line}: '{grant.product}' süreli bir ürün, bitiş tarihi ('until') gerekli")
+            elif self.store.imported_access(grant.user, grant.product, now):
+                skipped.append(f"Satır {grant.line}: {grant.user} zaten aktarılmış")
+            else:
+                ready.append(grant)
+        return ready, skipped, errors
+
+    async def import_access(self, text: str, notify: bool = False, dry_run: bool = False,
+                            now: float | None = None) -> dict:
+        """Give customers of the old payment system the access they paid for, then (optionally) tell them
+        the shop now takes Stars. Re-running the same table adds nothing twice."""
+        now = time.time() if now is None else now
+        ready, skipped, errors = self.check_import(text, now)
+        result = {"ready": len(ready), "added": 0, "skipped": skipped, "errors": errors,
+                  "notified": 0, "unreached": 0, "dry_run": dry_run,
+                  "preview": [{"user": g.user, "product": g.product, "until": g.until} for g in ready[:20]]}
+        if dry_run:
+            return result
+        for grant in ready:
+            product = self.products[grant.product]
+            days = migrate.days_left(grant.until, now) if grant.until else None
+            order_id = self.store.add_imported(grant.user, product, grant.until, days)
+            self.store.touch_contact({"id": grant.user}, source="gecis", now=now)
+            result["added"] += 1
+            if notify:
+                if await self._announce_move(self.store.order(order_id)):
+                    result["notified"] += 1
+                else:
+                    result["unreached"] += 1
+                await asyncio.sleep(0.04)  # under Telegram's per-second limit
+        return result
+
+    async def _announce_move(self, order) -> bool:
+        """One message to a moved customer. Fails quietly for people who never opened this bot."""
+        until = self.store.access_until(order)
+        period = (f"{time.strftime('%d.%m.%Y', time.localtime(until))} tarihine kadar aynen devam ediyor"
+                  if until else "kalıcı olarak sende")
+        text = (f"🔄 {self.settings.shop_name} artık Telegram Stars ile ödeme alıyor.\n\n"
+                f"'{order['title']}' erişimin {period}. Senin bir şey yapman gerekmiyor.")
+        if until:
+            text += "\nBitmeden 3 gün önce hatırlatacağım; yenilemek tek dokunuş, kart bilgisi gerekmez."
+        try:
+            await self.api("sendMessage", chat_id=order["user"], text=text, reply_markup={"inline_keyboard": [[
+                {"text": "🛍 Mağazayı aç", "web_app": {"url": self.settings.webapp_url + "/app"}}]]})
+            return True
+        except TelegramError as exc:
+            if exc.code == 403:
+                self.store.mark_blocked(order["user"])
+            return False
+        except Exception:  # noqa: BLE001
+            return False
+
     # ------------------------------------------------------------------ refunds
     async def refund(self, charge: str) -> bool:
         """Refund by charge id. Returns False if it was already refunded."""
@@ -495,6 +562,9 @@ class StarsShop:
             raise ShopError("Bu ödeme kimliği için kayıt yok.", 404)
         if self.store.is_refunded(charge):
             return False
+        if charge.startswith("import:"):
+            self.store.mark_refunded(charge)  # nothing was paid in Stars: just take the moved access back
+            return True
         await self.api("refundStarPayment", user_id=owner["user"], telegram_payment_charge_id=charge)
         self.store.mark_refunded(charge)
         return True
@@ -710,9 +780,12 @@ class StarsShop:
                 buttons = [[{"text": "🔁 Yeniden al", "web_app": {"url": f"{self.settings.webapp_url}/app?p={order['product']}"}}]]
             try:
                 extra = {"reply_markup": {"inline_keyboard": buttons}} if buttons else {}
-                await self.api("sendMessage", chat_id=order["user"],
-                               text=f"'{order['title']}' erişim süren ({order['access_days']} gün) doldu. "
-                                    "Devam etmek istersen yeniden alabilirsin.", **extra)
+                text = (f"'{order['title']}' erişim süren ({order['access_days']} gün) doldu. "
+                        "Devam etmek istersen yeniden alabilirsin.")
+                if order["imported"]:
+                    text = (f"'{order['title']}' için önceki ödeme dönemin bitti. "
+                            "Devam etmek istersen Telegram Stars ile yenileyebilirsin.")
+                await self.api("sendMessage", chat_id=order["user"], text=text, **extra)
                 sent += 1
             except Exception as exc:  # noqa: BLE001
                 log.info("Süre bitti bildirimi gönderilemedi: %s", type(exc).__name__)
@@ -810,13 +883,20 @@ class StarsShop:
             day = time.strftime("%d.%m.%Y", time.localtime(self.store.access_until(order)))
             extra = {}
             if product and self.settings.sales_enabled:
+                label = f"⏳ {product.access_days or order['access_days']} gün uzat · ⭐{product.stars}"
+                if order["imported"]:
+                    label = f"⭐ Stars ile devam et · ⭐{product.stars}" + ("/ay" if product.kind == "subscription" else "")
                 extra = {"reply_markup": {"inline_keyboard": [[{
-                    "text": f"⏳ {product.access_days or order['access_days']} gün uzat · ⭐{product.stars}",
-                    "web_app": {"url": f"{self.settings.webapp_url}/app?p={product.id}"}}]]}}
+                    "text": label, "web_app": {"url": f"{self.settings.webapp_url}/app?p={product.id}"}}]]}}
+            text = (f"'{order['title']}' erişimin {day} tarihinde bitiyor. Şimdi uzatırsan "
+                    "yeni süre kalan günlerinin üstüne eklenir.")
+            if order["imported"]:
+                text = (f"'{order['title']}' için önceki ödeme sisteminde ödediğin dönem {day} tarihinde bitiyor. "
+                        "Kesintisiz devam etmek için Telegram Stars ile yenile: tek dokunuş, kart bilgisi gerekmez.")
+                if product and product.kind == "subscription":
+                    text += " Abonelik her ay kendiliğinden yenilenir, istediğin an Telegram ayarlarından iptal edersin."
             try:
-                await self.api("sendMessage", chat_id=order["user"],
-                               text=f"'{order['title']}' erişimin {day} tarihinde bitiyor. Şimdi uzatırsan "
-                                    "yeni süre kalan günlerinin üstüne eklenir.", **extra)
+                await self.api("sendMessage", chat_id=order["user"], text=text, **extra)
                 sent += 1
             except Exception as exc:  # noqa: BLE001
                 log.info("Süre uyarısı gönderilemedi: %s", type(exc).__name__)

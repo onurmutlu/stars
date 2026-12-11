@@ -6,6 +6,8 @@
     python -m app.hubcli tenants              # every shop: owner, bot, plan, sales, products, Stars
     python -m app.hubcli suspend TENANT_ID    # stop sales (content or policy problem); payments are still recorded
     python -m app.hubcli unsuspend TENANT_ID
+    python -m app.hubcli import TENANT_ID musteriler.csv [--dry-run] [--notify]
+                                              # move a shop's existing paying customers to Stars (done-for-you)
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ from datetime import datetime
 from cryptography.fernet import Fernet
 
 from .hub import HUB_COMMANDS, create_hub_app
+from .shop import ShopError
 from .tenants import HubSettings
 
 
@@ -70,6 +73,26 @@ def set_status(settings: HubSettings, tenant_id: str, status: str) -> None:
     app.state.hub.close()
 
 
+async def import_access(settings: HubSettings, tenant_id: str, path: str, notify: bool, dry_run: bool) -> None:
+    from pathlib import Path
+
+    from .cli import print_import
+    app = create_hub_app(settings, background=False)
+    hub = app.state.hub
+    tenant = hub.registry.tenant(tenant_id)
+    if not tenant:
+        raise SystemExit("Böyle bir mağaza yok.")
+    try:
+        try:
+            result = await hub.shop(tenant).import_access(Path(path).read_text(encoding="utf-8-sig"),
+                                                          notify=notify, dry_run=dry_run)
+        except ShopError as exc:
+            raise SystemExit(f"Aktarılamadı: {exc}") from None
+        print_import(result)
+    finally:
+        hub.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -77,6 +100,11 @@ def main() -> None:
         sub.add_parser(name)
     for name in ("suspend", "unsuspend"):
         sub.add_parser(name).add_argument("tenant_id")
+    m = sub.add_parser("import")
+    m.add_argument("tenant_id")
+    m.add_argument("file")
+    m.add_argument("--notify", action="store_true")
+    m.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
     if args.cmd == "keys":
@@ -95,6 +123,8 @@ def main() -> None:
         set_status(settings, args.tenant_id, "suspended")
     elif args.cmd == "unsuspend":
         set_status(settings, args.tenant_id, "active")
+    elif args.cmd == "import":
+        asyncio.run(import_access(settings, args.tenant_id, args.file, args.notify, args.dry_run))
 
 
 if __name__ == "__main__":

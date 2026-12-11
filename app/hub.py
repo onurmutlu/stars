@@ -438,6 +438,12 @@ class CustomerMessage(BaseModel):
     text: str = Field(min_length=1, max_length=4096)
 
 
+class ImportRequest(BaseModel):
+    table: str = Field(max_length=400_000)
+    notify: bool = False
+    dry_run: bool = True
+
+
 class CustomerNote(BaseModel):
     note: str = Field(max_length=500)
 
@@ -768,6 +774,18 @@ def create_hub_app(settings: HubSettings | None = None, registry: Registry | Non
         except TelegramError as exc:
             raise ShopError(f"Gönderilemedi: {exc.description}") from None
         return {"ok": True}
+
+    @app.post("/panel/api/shops/{tenant_id}/import")
+    async def panel_import(tenant_id: str, body: ImportRequest, x_telegram_init_data: str | None = Header(None)):
+        """Move customers who paid in the old payment system: dry_run checks, then the real run adds them."""
+        tenant = hub.owned_tenant(owner_id(x_telegram_init_data), tenant_id)
+        result = await hub.shop(tenant).import_access(body.table, notify=body.notify, dry_run=body.dry_run)
+        return result | {"stats": hub.store_for(tenant["id"]).import_stats()}
+
+    @app.get("/panel/api/shops/{tenant_id}/import")
+    async def panel_import_stats(tenant_id: str, x_telegram_init_data: str | None = Header(None)):
+        tenant = hub.owned_tenant(owner_id(x_telegram_init_data), tenant_id)
+        return hub.store_for(tenant["id"]).import_stats()
 
     @app.put("/panel/api/shops/{tenant_id}/customers/{user}/note")
     async def panel_customer_note(tenant_id: str, user: int, body: CustomerNote,
