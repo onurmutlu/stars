@@ -21,3 +21,13 @@ class OutboundTests(unittest.IsolatedAsyncioTestCase):
         for url in ("http://example.com", "https://user:pass@example.com", "https://example.com:8443"):
             with self.assertRaises(ValueError):
                 await post_public_json(url, {})
+
+    async def test_forwarding_accepts_telegram_webhook_ports_only(self):
+        from app.outbound import TELEGRAM_WEBHOOK_PORTS
+        loop = asyncio.get_running_loop()
+        records = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 8443))]
+        with patch.object(loop, "getaddrinfo", new=AsyncMock(return_value=records)):
+            with self.assertRaisesRegex(ValueError, "Non-public"):  # port accepted, private address refused
+                await post_public_json("https://example.com:8443/hook", {}, ports=TELEGRAM_WEBHOOK_PORTS)
+        with self.assertRaisesRegex(ValueError, "Public HTTPS"):
+            await post_public_json("https://example.com:9000/hook", {}, ports=TELEGRAM_WEBHOOK_PORTS)

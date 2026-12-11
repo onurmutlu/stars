@@ -464,8 +464,9 @@ def create_hub_app(settings: HubSettings | None = None, registry: Registry | Non
         headers = {"X-Telegram-Bot-Api-Secret-Token": secret} if secret else {}
         for attempt in range(2):
             try:
-                from .outbound import post_public_json
-                response = await post_public_json(url, update, headers=headers, timeout=10.0)
+                from .outbound import TELEGRAM_WEBHOOK_PORTS, post_public_json
+                response = await post_public_json(url, update, headers=headers, timeout=10.0,
+                                                  ports=TELEGRAM_WEBHOOK_PORTS)
                 if response.status_code < 500:
                     if response.status_code >= 400:
                         log.warning("Yönlendirilen güncelleme reddedildi (%s): gizli anahtarı kontrol et", response.status_code)
