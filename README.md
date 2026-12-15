@@ -4,7 +4,7 @@ Telegram botları için **Telegram Stars (XTR)** ile dijital ürün ve abonelik 
 Telegram, botlarda ve Mini App'lerde satılan dijital ürünlerin, aboneliklerin ve AI erişiminin yalnızca Stars ile
 ödenmesini istiyor. Bu kit, bir botu bu kurala birkaç saatte uygun hale getirmek için yapıldı.
 
-> Bir [SiyahKare](https://siyahkare.com) ürünü · Durum: geliştiriliyor · [Ürün sayfası](https://siyahkare.com/#/products/stars)
+> Bir [SiyahKare](https://siyahkare.com) ürünü · Durum: geliştiriliyor · [Site](https://stars.siyahkare.com) · [Ürün sayfası](https://siyahkare.com/#/products/stars)
 
 *English summary at the end.*
 
