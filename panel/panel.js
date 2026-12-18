@@ -81,14 +81,14 @@
   });
 
   function show(view) {
-    for (const name of ["home", "connect", "shop", "product"]) $(`view-${name}`).hidden = name !== view;
+    for (const name of ["home", "connect", "shop", "product", "wizard"]) $(`view-${name}`).hidden = name !== view;
     window.scrollTo(0, 0);
     if (tg) view === "home" ? tg.BackButton.hide() : tg.BackButton.show();
     show.current = view;
   }
 
   function back() {
-    if (show.current === "product") return openShop(shop.id);
+    if (show.current === "product" || show.current === "wizard") return openShop(shop.id);
     loadHome();
   }
 
@@ -217,6 +217,7 @@
       $("token").value = "";
       toast(`@${tenant.username} bağlandı ✅`);
       await openShop(tenant.id);
+      if (!tenant.products.length) await openWizard();
     } catch (error) {
       if (error.body && error.body.needs_confirm) {
         $("forward-url").textContent = error.body.webhook_url;
@@ -542,6 +543,7 @@
       return tile;
     }));
 
+    $("setup-card").hidden = Boolean(s.products.length) || s.status !== "active";
     $("product-count").textContent = `${s.products.length}/${me ? me.plan.max_products : ""}`;
     const products = $("products");
     products.replaceChildren(...(s.products.length ? s.products.map(productItem)
@@ -689,6 +691,102 @@
     toast(`Satış ve müşteri dosyaları @${shop.username} sohbetine gönderildi.`);
   }
 
+  // ---------------------------------------------------------------- quick start wizard
+  let templates = null;
+  let wz = null;  // chosen template
+
+  function wizardStep(n) {
+    [1, 2, 3].forEach((i) => { $(`wz-step${i}`).hidden = i !== n; });
+    document.querySelectorAll(".wz-progress span").forEach((bar, i) => bar.classList.toggle("on", i < n));
+    window.scrollTo(0, 0);
+  }
+
+  async function openWizard() {
+    if (!templates) templates = await api("/panel/api/templates");
+    $("wz-templates").replaceChildren(...templates.map((t) => {
+      const button = el("button", "wz-choice");
+      button.append(el("span", "em", t.emoji), el("b", "", t.label), el("span", "", t.hint));
+      button.addEventListener("click", () => chooseTemplate(t));
+      return button;
+    }));
+    show("wizard");
+    wizardStep(1);
+  }
+
+  function setPrice(value) {
+    $("wz-stars").value = String(value);
+    updatePrice();
+  }
+
+  function updatePrice() {
+    const stars = parseInt($("wz-stars").value, 10) || 0;
+    $("wz-prices").querySelectorAll("button").forEach((b) => b.classList.toggle("on", Number(b.dataset.stars) === stars));
+    $("wz-money").textContent = stars
+      ? `Her satışta botuna ⭐${fmtNum(stars)} yatar · yaklaşık $${(stars * STAR_SELLER_USD).toFixed(2)} çekilebilir (Fragment kuruna göre değişir).`
+      : "";
+  }
+
+  function chooseTemplate(t) {
+    wz = t;
+    $("wz-heading").textContent = `${t.emoji} ${t.label}`;
+    $("wz-title").value = t.title;
+    $("wz-price-hint").textContent = t.kind === "subscription" ? "her 30 günde" : (t.flexible ? "en az tutar; alıcı artırabilir" : "tek seferlik");
+    $("wz-prices").replaceChildren(...t.prices.map((value) => {
+      const button = el("button", "btn small ghost", `⭐${fmtNum(value)}`);
+      button.type = "button";
+      button.dataset.stars = String(value);
+      button.addEventListener("click", () => setPrice(value));
+      return button;
+    }));
+    setPrice(t.stars);
+    $("wz-content-label").textContent = t.content_label;
+    $("wz-content").placeholder = t.content_placeholder;
+    $("wz-content").value = "";
+    const contact = (shop.support_text || "").match(/@[A-Za-z0-9_]{5,32}/);
+    $("wz-contact").value = contact ? contact[0] : "";
+    $("wz-contact").placeholder = "@kullaniciadi";
+
+    const channels = (shop.channels || []).filter((c) => c.type !== "private");
+    $("wz-channel-wrap").hidden = !t.channel;
+    if (t.channel) {
+      const none = Object.assign(el("option", "", channels.length ? "— kanal seçme, davet linkini kendim yazacağım —" : "— henüz kanal yok —"), { value: "" });
+      $("wz-channel").replaceChildren(none, ...channels.map((c) =>
+        Object.assign(el("option", "", c.title + (c.ready ? "" : " (yetki eksik)")), { value: String(c.id) })));
+      $("wz-channel").value = channels.find((c) => c.ready) ? String(channels.find((c) => c.ready).id) : "";
+      $("wz-channel-help").textContent = `@${shop.username} botunu kanalına yönetici ekle ("Kullanıcı davet et" ve "Üyeleri yasakla" açık); `
+        + "ödeyene tek kullanımlık link gider, aboneliği biten otomatik çıkar. Ekledikten sonra paneli yenile.";
+    }
+    wizardStep(2);
+    setTimeout(() => $("wz-title").focus(), 50);
+  }
+
+  async function launch() {
+    const channel = wz.channel && $("wz-channel").value ? Number($("wz-channel").value) : null;
+    if (!$("wz-contact").value.trim() && !(shop.support_text || "").trim()) return toast("Alıcıların sana ulaşacağı kullanıcı adını yaz.");
+    if (!$("wz-content").value.trim() && !channel) return toast(`"${wz.content_label}" alanını doldur.`);
+    const result = await api(`/panel/api/shops/${shop.id}/quickstart`, json("POST", {
+      template: wz.key, title: $("wz-title").value.trim(), stars: parseInt($("wz-stars").value, 10) || null,
+      content: $("wz-content").value.trim(), contact: $("wz-contact").value.trim() || null, channel_id: channel,
+    }));
+    shop = { ...shop, ...result };
+    $("wz-link").textContent = result.product_link;
+    $("wz-done-text").textContent = `"${$("wz-title").value.trim() || wz.title}" @${shop.username} botunda satışta. `
+      + "Linki kanalında, bio'nda ya da gruplarında paylaş; tıklayan doğrudan ürünü görür.";
+    wizardStep(3);
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+  }
+
+  function shareLink() {
+    const url = $("wz-link").textContent;
+    const title = $("wz-title").value.trim() || (wz && wz.title) || "";
+    openLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(`⭐ ${title}: Telegram Stars ile tek dokunuşla al`)}`);
+  }
+
+  async function copyLink() {
+    const url = $("wz-link").textContent;
+    try { await navigator.clipboard.writeText(url); toast("Link kopyalandı."); } catch (_) { toast(url); }
+  }
+
   // ---------------------------------------------------------------- product editor
   const localInput = (epoch) => {
     if (!epoch) return "";
@@ -822,6 +920,17 @@
     $("helper-add").addEventListener("click", () => guarded($("helper-add"), addHelper));
     $("send-report").addEventListener("click", () => guarded($("send-report"), sendReport));
     $("add-product").addEventListener("click", () => openProduct(null));
+    $("go-wizard").addEventListener("click", () => guarded($("go-wizard"), openWizard));
+    $("wz-stars").addEventListener("input", updatePrice);
+    $("wz-back1").addEventListener("click", () => wizardStep(1));
+    $("wz-launch").addEventListener("click", () => guarded($("wz-launch"), launch));
+    $("wz-share").addEventListener("click", shareLink);
+    $("wz-copy").addEventListener("click", copyLink);
+    $("wz-card").addEventListener("click", () => guarded($("wz-card"), async () => {
+      await api(`/panel/api/shops/${shop.id}/products/${shop.first_product}/share`, json("POST", { channel: null }));
+      toast(`Kart @${shop.username} sohbetine geldi; kanalına ilet.`);
+    }));
+    $("wz-finish").addEventListener("click", () => guarded($("wz-finish"), () => openShop(shop.id)));
     $("refresh-customers").addEventListener("click", () => guarded($("refresh-customers"), loadCustomers));
     $("promo-add").addEventListener("click", () => guarded($("promo-add"), addPromo));
     $("bc-send").addEventListener("click", () => guarded($("bc-send"), sendBroadcast));

@@ -48,6 +48,9 @@ panelden ürünlerini ekler, satışı açar. Kod, sunucu ya da HTTPS kurmaz.
   gösterir; satıcı botuna ad ve kullanıcı adı seçer, bot oluşunca hub token'ı Telegram'dan kendisi alır ve mağazayı
   bağlar. @BotFather'a gidip token kopyalamak gerekmez. Önce @BotFather'da hub botu için "Bot Management" açılmalı;
   `hubcli setup` kapalıysa uyarır. Mevcut botu olanlar token yapıştırmaya devam eder.
+- **Hızlı kurulum sihirbazı:** bot bağlanınca panel "Ne satacaksın?" diye sorar (VIP kanal, dijital ürün, kurs,
+  danışmanlık, destek/bağış). Ad, fiyat ve teslim içeriği girilir; ürün, `/paysupport` ve `/terms` metinleri hazırlanır,
+  satış açılır ve paylaşılacak ürün linki (`t.me/botun?start=p_<id>`) verilir. Yaklaşık 1 dakika.
 - **Satıcı paneli (Mini App):** mağaza bağlama, ürün ekle/düzenle/kaldır, destek ve koşul metni, satış aç/kapat,
   son 30 gün ve toplam Stars, alıcı sayısı, son ödemeler, tek dokunuşla iade, bekleyen ödeme sorunları, Pro'ya geçiş.
 - **Ayrım ve güvenlik:** bot token'ları `HUB_MASTER_KEY` ile şifreli saklanır, hiçbir API'de dönmez; her mağazanın ayrı
@@ -79,11 +82,12 @@ app/
   cli.py        setup / poll / issues / refund / check
   hub.py        çok kiracılı sunucu: kiracı mağazaları, ana bot, satıcı paneli API'si, yönlendirme
   tenants.py    kiracı kaydı, şifreli token, planlar, ürün kataloğu
+  quickstart.py hızlı kurulum şablonları (ilk ürün, destek ve koşul metni)
   hubcli.py     keys / check / setup / tenants / suspend / unsuspend / import
   migrate.py    eski ödeme sisteminden müşteri tablosunu okuma (Stars'a geçiş)
 webapp/         alıcı Mini App'i (derleme gerektirmeyen HTML/CSS/JS; tek mağaza ve hub ortak)
 panel/          satıcı paneli Mini App'i
-tests/          154 test: imza, ödeme kuralları, iade, abonelik, webhook, kiracı ayrımı, planlar, yönlendirme, geçiş
+tests/          180 test: imza, ödeme kuralları, iade, abonelik, webhook, kiracı ayrımı, planlar, yönlendirme, geçiş, hızlı kurulum
 ```
 
 ## Kurulum
@@ -289,7 +293,7 @@ A ready-to-deploy Telegram **Mini App shop for Telegram Stars (XTR)**: one-time 
 subscriptions, server-side `initData` verification, strict pre-checkout validation, idempotent payment recording,
 operator queue for unmatched payments, delivery with retries, refunds (admin command, CLI and Telegram-initiated),
 and the required `/paysupport` and `/terms` commands. FastAPI + SQLite backend, no-build HTML/JS front end,
-Docker setup and 154 tests. Configure `.env` and `products.json`, run `python -m app.cli setup`, done.
+Docker setup and 180 tests. Configure `.env` and `products.json`, run `python -m app.cli setup`, done.
 
 **Hub mode** (`app.hub`) rents the same shop to other bot owners: they connect their own bot token in a seller panel
 Mini App, Stars go straight to their bot balance, and the platform sells a monthly Pro plan as a Star subscription.

@@ -43,7 +43,7 @@
         <ol class="steps">
           <li>@BotFather'da <b>/newbot</b> ile bot aç ya da mevcut botunu seç.</li>
           <li>Bot token'ını aşağıya yapıştır.</li>
-          <li>Ürünlerini ekle, destek ve koşul metnini yaz, satışı aç.</li>
+          <li>Hızlı kurulumla ilk ürününü 1 dakikada satışa çıkar.</li>
         </ol>
         <p class="muted">Stars doğrudan senin botunun bakiyesine yatar; Fragment'ten sen çekersin. Token şifreli saklanır ve hiçbir ekranda gösterilmez.</p>
         <label>Bot token'ı
@@ -57,6 +57,50 @@
           </label>
         </div>
         <button class="btn wide" id="connect">Bağla</button>
+      </article>
+    </section>
+
+    <!-- quick start wizard: what you sell → details → live -->
+    <section id="view-wizard" class="view" hidden>
+      <button class="link back" data-back-shop>‹ Mağaza</button>
+      <div class="wz-progress" aria-hidden="true"><span></span><span></span><span></span></div>
+
+      <article class="card" id="wz-step1">
+        <h3>Ne satacaksın?</h3>
+        <p class="muted">Birini seç, gerisini hazırlayalım. Her şeyi sonra panelden değiştirebilirsin.</p>
+        <div class="wz-choices" id="wz-templates"></div>
+      </article>
+
+      <article class="card form" id="wz-step2" hidden>
+        <h3 id="wz-heading"></h3>
+        <label>Ürün adı <input id="wz-title" maxlength="32"></label>
+        <div>
+          <label for="wz-stars">Fiyat (⭐) <span class="muted" id="wz-price-hint"></span></label>
+          <div class="wz-prices" id="wz-prices"></div>
+          <input id="wz-stars" type="number" min="1" max="100000" inputmode="numeric">
+          <p class="muted small wz-money" id="wz-money"></p>
+        </div>
+        <label id="wz-channel-wrap" hidden>Kanal / grup
+          <select id="wz-channel"></select>
+          <span class="muted small" id="wz-channel-help"></span>
+        </label>
+        <label><span id="wz-content-label"></span>
+          <textarea id="wz-content" rows="3" maxlength="4096"></textarea></label>
+        <label>Alıcılar sana nereden ulaşsın? <span class="muted">(Telegram'ın istediği /paysupport cevabı)</span>
+          <input id="wz-contact" maxlength="200" placeholder="@kullaniciadi" autocomplete="off" spellcheck="false"></label>
+        <button class="btn wide" id="wz-launch">🚀 Satışa aç</button>
+        <button class="btn wide link" id="wz-back1">‹ Başka tür seç</button>
+      </article>
+
+      <article class="card wz-done" id="wz-step3" hidden>
+        <div class="wz-big">🎉</div>
+        <h3>Mağazan satışta</h3>
+        <p class="muted" id="wz-done-text"></p>
+        <div class="mono wz-link" id="wz-link"></div>
+        <button class="btn wide" id="wz-share">📣 Linki paylaş</button>
+        <button class="btn wide ghost" id="wz-copy">Linki kopyala</button>
+        <button class="btn wide ghost" id="wz-card">Kanal kartını bota gönder</button>
+        <button class="btn wide link" id="wz-finish">Mağaza paneline git ›</button>
       </article>
     </section>
 
@@ -77,6 +121,12 @@
           <span><b>Satış</b> <span class="muted" id="sales-hint"></span></span>
           <button class="switch" id="sales" role="switch" aria-checked="false"><span></span></button>
         </div>
+      </article>
+
+      <article class="card setup" id="setup-card" hidden>
+        <h3>⚡ 1 dakikada satışa aç</h3>
+        <p class="muted">Ne sattığını seç, fiyatı yaz; ürün, destek ve koşul metinleri hazır gelsin.</p>
+        <button class="btn wide" id="go-wizard">Hızlı kurulum</button>
       </article>
 
       <div class="stats" id="stats"></div>

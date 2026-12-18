@@ -34,7 +34,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import initdata, assets
+from . import initdata, assets, quickstart
 from .config import ConfigError, Product, Settings, validate_product
 from .shop import ShopError, StarsShop, process_update
 from .store import Store
@@ -303,7 +303,7 @@ class Hub:
             return
         warning = f"\n⚠️ Telegram ayarı tamamlanamadı: {tenant['last_sync_error']}" if tenant["last_sync_error"] else ""
         await self._say(owner, f"✅ @{tenant['username']} bağlandı (token mesajını sildim).\n"
-                               f"Şimdi panelden ürün ekle, destek ve koşul metnini yaz, satışı aç.{warning}")
+                               f"Paneli aç, 'Hızlı kurulum' ile 1 dakikada ilk ürününü satışa çıkar.{warning}")
 
     async def _managed_bot(self, event: dict) -> None:
         """A seller created a bot through our button (or changed its token): fetch the token and connect it."""
@@ -328,7 +328,7 @@ class Hub:
         warning = f"\n⚠️ Telegram ayarı tamamlanamadı: {tenant['last_sync_error']}" if tenant["last_sync_error"] else ""
         await self.hub_api("sendMessage", chat_id=owner, reply_markup={"remove_keyboard": True},
                            text=f"✅ @{tenant['username']} hazır ve mağazana bağlandı. Token kopyalamana gerek kalmadı.{warning}")
-        await self._say(owner, "Şimdi panelden ürün ekle, destek ve koşul metnini yaz, satışı aç.")
+        await self._say(owner, "Paneli aç, 'Hızlı kurulum' ile 1 dakikada ilk ürününü satışa çıkar.")
 
     async def _offer_new_bot(self, owner: int) -> None:
         name = (self.settings.name or "Stars")[:20]
@@ -459,6 +459,15 @@ class ShopPatch(BaseModel):
     cart_discount: int | None = Field(None, ge=0, le=90)
     sale_webhook: str | None = Field(None, max_length=512)
     forward_secret: str | None = Field(None, max_length=256)
+
+
+class QuickStartRequest(BaseModel):
+    template: str = Field(min_length=1, max_length=20)
+    title: str | None = Field(None, max_length=64)
+    stars: int | None = Field(None, ge=1, le=100000)
+    content: str | None = Field(None, max_length=4096)
+    contact: str | None = Field(None, max_length=200)
+    channel_id: int | None = None
 
 
 class HelperRequest(BaseModel):
@@ -808,6 +817,32 @@ def create_hub_app(settings: HubSettings | None = None, registry: Registry | Non
         owner = owner_id(x_telegram_init_data)
         tenant = await hub.connect(owner, body.token, body.confirm_forward, body.forward_secret)
         return tenant_view(tenant)
+
+    @app.get("/panel/api/templates")
+    async def panel_templates(x_telegram_init_data: str | None = Header(None)):
+        owner_id(x_telegram_init_data)
+        return quickstart.public_templates()
+
+    @app.post("/panel/api/shops/{tenant_id}/quickstart")
+    async def panel_quickstart(tenant_id: str, body: QuickStartRequest, x_telegram_init_data: str | None = Header(None)):
+        """First product, /paysupport and /terms texts, sales on: a working shop in one step."""
+        tenant = hub.owned_tenant(owner_id(x_telegram_init_data), tenant_id)
+        if tenant["status"] != "active":
+            raise ShopError("Mağaza askıya alınmış; satış açılamaz. Destekle iletişime geç.", 403)
+        texts = {}
+        if (body.contact or "").strip() or not tenant["support_text"].strip():
+            texts["support_text"] = quickstart.support_text(body.contact or "")
+        if not tenant["terms_text"].strip():
+            texts["terms_text"] = quickstart.TEMPLATES[body.template].terms if body.template in quickstart.TEMPLATES else ""
+        taken = {r["id"] for r in registry.products(tenant_id, include_archived=True)}
+        item = quickstart.build_product(body.template, body.title, body.stars, body.content, body.channel_id, taken)
+        await check_channel(tenant, item)
+        registry.save_product(tenant_id, item, hub.plan(tenant["owner"]).max_products, create=True)
+        tenant = registry.update(tenant_id, **texts, sales_enabled=True)
+        return tenant_view(tenant) | {
+            "first_product": item["id"],
+            "product_link": f"https://t.me/{tenant['username']}?start=p_{item['id']}",
+        }
 
     @app.get("/panel/api/shops/{tenant_id}")
     async def panel_shop(tenant_id: str, x_telegram_init_data: str | None = Header(None)):
