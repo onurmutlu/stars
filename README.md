@@ -143,8 +143,11 @@ PRODUCTS_PATH=products.test.json
 SALES_ENABLED=true
 ```
 
-Satış açıkken test destek/koşul metinlerini doldurun. Bir adet 1 ⭐ sentetik dijital
-ürün tanımlayın, `python -m app.cli check` ve `python -m app.cli setup` çalıştırın.
+Satış açıkken test destek/koşul metinlerini doldurun. Hazır `products.test.json`
+kataloğunda bir adet 1 ⭐ sentetik dijital ürün var; test modu bu kataloğu varsayılan
+olarak seçer ve canlı varsayılan katalog yolunu reddeder. `python -m app.cli check`
+çıktısında TEST modunu ve `sandbox-receipt` ürününü görün, sonra
+`python -m app.cli setup` çalıştırın.
 Test kullanıcısıyla ürünü alın; teslimatın ödeme onayından sonra bir kez geldiğini
 görün. Test yöneticisiyle `/refund <charge_id>` uygulayıp siparişin iade olduğunu
 ve içeriğin sipariş ekranında kapanmasını doğrulayın. Gerçek dosyalar yerine kısa

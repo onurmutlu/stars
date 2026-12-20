@@ -6,16 +6,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import cli
-from app.config import ConfigError, Settings, TEST_DB_PATH
+from app.config import ConfigError, Settings, TEST_DB_PATH, TEST_PRODUCTS_PATH, load_products
 from app.main import create_app
 from app.store import Store
 from app.telegram import BotAPI
-from tests.conftest import ADMIN, BUYER, PRODUCTS, SECRET, TOKEN, headers, hook, make_settings, paid, pre_checkout, text
+from tests.conftest import ADMIN, BUYER, SECRET, TOKEN, headers, hook, make_settings, paid, pre_checkout, text
 
 
 @pytest.fixture
 def env(monkeypatch):
-    for key in ("DB_PATH", "TELEGRAM_BOT_API_MODE", "BUY_URL", "SALE_WEBHOOK_URL", "CHECKOUT_HIZLI_GECIS_URL",
+    for key in ("DB_PATH", "PRODUCTS_PATH", "TELEGRAM_BOT_API_MODE", "BUY_URL", "SALE_WEBHOOK_URL", "CHECKOUT_HIZLI_GECIS_URL",
                 "CHECKOUT_TAM_GECIS_URL", "CHECKOUT_BAKIM_URL"):
         monkeypatch.delenv(key, raising=False)
     for key, value in {"BOT_TOKEN": TOKEN, "WEBHOOK_SECRET": SECRET, "WEBAPP_URL": "https://shop.example.com",
@@ -29,11 +29,17 @@ def test_test_mode_defaults_to_separate_database(env):
     env.setenv("TELEGRAM_BOT_API_MODE", "test")
     settings = Settings.from_env()
     assert settings.telegram_test_environment and settings.db_path == TEST_DB_PATH
+    assert settings.products_path == TEST_PRODUCTS_PATH
+    products = load_products(settings.products_path)
+    assert list(products) == ["sandbox-receipt"]
+    assert products["sandbox-receipt"].stars == 1
 
 
 @pytest.mark.parametrize(("key", "value"), [
     ("TELEGRAM_BOT_API_MODE", "tesst"),
     ("DB_PATH", "./data/shop.sqlite3"),
+    ("PRODUCTS_PATH", "./products.json"),
+    ("PRODUCTS_PATH", ""),
     ("SALE_WEBHOOK_URL", "https://example.test/sales"),
     ("CHECKOUT_HIZLI_GECIS_URL", "https://example.test/checkout"),
     ("BUY_URL", "https://example.test/purchase"),
@@ -98,22 +104,24 @@ def test_test_checkout_delivery_and_refund_use_only_test_api(monkeypatch):
     calls = []
     mock_client(monkeypatch, api_handler(calls))
     db = Store(":memory:")
-    app = create_app(make_settings(telegram_bot_api_mode="test", db_path=":memory:"),
-                     PRODUCTS, db, background=False)
+    app = create_app(make_settings(telegram_bot_api_mode="test", db_path=":memory:",
+                                   products_path=TEST_PRODUCTS_PATH),
+                     store=db, background=False)
     try:
         with TestClient(app) as client:
-            response = client.post("/api/orders", json={"product_id": "guide"}, headers=headers())
+            response = client.post("/api/orders", json={"product_id": "sandbox-receipt"}, headers=headers())
             assert response.status_code == 200
             order_id = response.json()["order_id"]
             url = f"/api/orders/{order_id}"
             assert calls[0][0] == "createInvoiceLink" and calls[0][1]["currency"] == "XTR"
+            assert calls[0][1]["prices"][0]["amount"] == 1
 
-            assert hook(client, pre_checkout(order_id)).status_code == 200
+            assert hook(client, pre_checkout(order_id, amount=1)).status_code == 200
             assert [name for name, _ in calls] == ["createInvoiceLink", "answerPreCheckoutQuery"]
             assert "content" not in client.get(url, headers=headers()).json()
 
-            assert hook(client, paid(order_id)).status_code == 200
-            assert hook(client, paid(order_id, update_id=10)).status_code == 200
+            assert hook(client, paid(order_id, amount=1)).status_code == 200
+            assert hook(client, paid(order_id, amount=1, update_id=10)).status_code == 200
             delivery = [payload for name, payload in calls if name == "sendMessage"]
             assert len(delivery) == 1 and delivery[0]["chat_id"] == BUYER
             assert client.get(url, headers=headers()).json()["status"] == "paid"

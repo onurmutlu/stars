@@ -1,0 +1,11 @@
+[
+  {
+    "id": "sandbox-receipt",
+    "title": "Test teslimat kartı",
+    "description": "Yalnızca Telegram test sunucusunda ödeme ve iade denemesi.",
+    "stars": 1,
+    "kind": "one_time",
+    "content": "Deneme başarılı. Bu metin yalnızca test ödemesi tamamlandıktan sonra teslim edilir.",
+    "badge": "TEST"
+  }
+]

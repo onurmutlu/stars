@@ -156,6 +156,8 @@ def main() -> None:
         asyncio.run(import_access(settings, args.file, args.notify, args.dry_run))
     elif args.cmd == "check":
         products = load_products(settings.products_path)
+        if settings.telegram_test_environment:
+            print(f"Telegram TEST modu · katalog: {settings.products_path}")
         print(f"Ayarlar geçerli. {len(products)} ürün: " + ", ".join(products))
 
 

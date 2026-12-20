@@ -15,6 +15,8 @@ PRODUCT_ID = re.compile(r"^[a-z0-9_-]{1,32}$")
 KINDS = ("one_time", "subscription")
 PRODUCTION_DB_PATH = "data/shop.sqlite3"
 TEST_DB_PATH = "data/test/shop.sqlite3"
+PRODUCTION_PRODUCTS_PATH = "products.json"
+TEST_PRODUCTS_PATH = "products.test.json"
 
 
 class ConfigError(ValueError):
@@ -322,7 +324,7 @@ class Settings:
     buy_text: str = ""
     sales_enabled: bool = False
     db_path: str = PRODUCTION_DB_PATH
-    products_path: str = "products.json"
+    products_path: str = PRODUCTION_PRODUCTS_PATH
     admin_ids: frozenset[int] = frozenset()
     refund_ids: frozenset[int] | None = None  # who may /refund; None = every admin (helpers are left out)
     init_data_max_age: int = 86400
@@ -362,7 +364,7 @@ class Settings:
             buy_text=os.getenv("BUY_TEXT", "").strip(),
             sales_enabled=_bool(os.getenv("SALES_ENABLED")),
             db_path=os.getenv("DB_PATH", TEST_DB_PATH if api_mode == "test" else PRODUCTION_DB_PATH),
-            products_path=os.getenv("PRODUCTS_PATH", "products.json"),
+            products_path=os.getenv("PRODUCTS_PATH", TEST_PRODUCTS_PATH if api_mode == "test" else PRODUCTION_PRODUCTS_PATH),
             admin_ids=frozenset(int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x),
             init_data_max_age=int(os.getenv("INIT_DATA_MAX_AGE", "86400")),
             order_ttl=int(os.getenv("ORDER_TTL", "3600")),
@@ -393,6 +395,9 @@ class Settings:
             if (not self.db_path.strip() or
                     Path(self.db_path).resolve() == Path(PRODUCTION_DB_PATH).resolve()):
                 raise ConfigError("Telegram test ortamı için ayrı DB_PATH kullanın")
+            if (not self.products_path.strip() or
+                    Path(self.products_path).resolve() == Path(PRODUCTION_PRODUCTS_PATH).resolve()):
+                raise ConfigError("Telegram test ortamı için ayrı PRODUCTS_PATH kullanın")
             if self.sale_webhook or self.checkout_urls or self.buy_url:
                 raise ConfigError("Telegram test ortamında harici satış ve ödeme bağlantıları kapalı olmalı")
         if len(self.webhook_secret) < 32 or not re.fullmatch(r"[A-Za-z0-9_-]+", self.webhook_secret):
