@@ -13,6 +13,8 @@ from urllib.parse import urlsplit
 SUBSCRIPTION_PERIOD = 2592000
 PRODUCT_ID = re.compile(r"^[a-z0-9_-]{1,32}$")
 KINDS = ("one_time", "subscription")
+PRODUCTION_DB_PATH = "data/shop.sqlite3"
+TEST_DB_PATH = "data/test/shop.sqlite3"
 
 
 class ConfigError(ValueError):
@@ -319,7 +321,7 @@ class Settings:
     buy_url: str = ""                   # "get your own shop / license" link in the Mini App and site
     buy_text: str = ""
     sales_enabled: bool = False
-    db_path: str = "data/shop.sqlite3"
+    db_path: str = PRODUCTION_DB_PATH
     products_path: str = "products.json"
     admin_ids: frozenset[int] = frozenset()
     refund_ids: frozenset[int] | None = None  # who may /refund; None = every admin (helpers are left out)
@@ -332,15 +334,22 @@ class Settings:
     cart_discount: int = 0              # 1..90: the unpaid-order reminder carries a one-use code for this product
     sale_webhook: str = ""              # https URL that gets a JSON POST for every sale (Zapier, Make, Sheets…)
     review_request: bool = True         # a day after a purchase, ask the buyer for a rating
+    telegram_bot_api_mode: str = "production"
     referral_percent: int = 0           # 1..90: a buyer whose friend makes a first purchase gets a code; 0 = off
+
+    @property
+    def telegram_test_environment(self) -> bool:
+        return self.telegram_bot_api_mode == "test"
 
     @classmethod
     def from_env(cls) -> "Settings":
         missing = [k for k in ("BOT_TOKEN", "WEBHOOK_SECRET", "WEBAPP_URL") if not os.getenv(k)]
         if missing:
             raise ConfigError("Eksik ortam değişkeni: " + ", ".join(missing))
+        api_mode = os.getenv("TELEGRAM_BOT_API_MODE", "production").strip().lower()
         settings = cls(
             bot_token=os.environ["BOT_TOKEN"],
+            telegram_bot_api_mode=api_mode,
             webhook_secret=os.environ["WEBHOOK_SECRET"],
             webapp_url=os.environ["WEBAPP_URL"].rstrip("/"),
             support_text=os.getenv("SUPPORT_TEXT", ""),
@@ -352,7 +361,7 @@ class Settings:
             buy_url=os.getenv("BUY_URL", "").strip(),
             buy_text=os.getenv("BUY_TEXT", "").strip(),
             sales_enabled=_bool(os.getenv("SALES_ENABLED")),
-            db_path=os.getenv("DB_PATH", "data/shop.sqlite3"),
+            db_path=os.getenv("DB_PATH", TEST_DB_PATH if api_mode == "test" else PRODUCTION_DB_PATH),
             products_path=os.getenv("PRODUCTS_PATH", "products.json"),
             admin_ids=frozenset(int(x) for x in os.getenv("ADMIN_IDS", "").replace(" ", "").split(",") if x),
             init_data_max_age=int(os.getenv("INIT_DATA_MAX_AGE", "86400")),
@@ -378,6 +387,14 @@ class Settings:
         return settings
 
     def check(self) -> None:
+        if self.telegram_bot_api_mode not in ("production", "test"):
+            raise ConfigError("TELEGRAM_BOT_API_MODE production ya da test olmalı")
+        if self.telegram_test_environment:
+            if (not self.db_path.strip() or
+                    Path(self.db_path).resolve() == Path(PRODUCTION_DB_PATH).resolve()):
+                raise ConfigError("Telegram test ortamı için ayrı DB_PATH kullanın")
+            if self.sale_webhook or self.checkout_urls or self.buy_url:
+                raise ConfigError("Telegram test ortamında harici satış ve ödeme bağlantıları kapalı olmalı")
         if len(self.webhook_secret) < 32 or not re.fullmatch(r"[A-Za-z0-9_-]+", self.webhook_secret):
             raise ConfigError("WEBHOOK_SECRET en az 32 karakter olmalı (A-Z, a-z, 0-9, _ ve -)")
         if not self.webapp_url.startswith("https://"):

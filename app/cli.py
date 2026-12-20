@@ -29,7 +29,7 @@ COMMANDS = [
 
 
 async def setup(settings: Settings) -> None:
-    api = BotAPI(settings.bot_token)
+    api = BotAPI(settings.bot_token, test_environment=settings.telegram_test_environment)
     try:
         me = await api("getMe")
         await api("setWebhook", url=f"{settings.webapp_url}/telegram/webhook",
@@ -45,7 +45,7 @@ async def setup(settings: Settings) -> None:
 
 async def poll(settings: Settings) -> None:
     """getUpdates loop for development. Refuses to run while a webhook is set."""
-    api = BotAPI(settings.bot_token)
+    api = BotAPI(settings.bot_token, test_environment=settings.telegram_test_environment)
     store = Store(settings.db_path)
     shop = StarsShop(api, settings, load_products(settings.products_path), store)
     failures: dict[int, int] = {}
@@ -84,7 +84,7 @@ async def refund(settings: Settings, charge: str, yes: bool) -> None:
     if not yes and input(f"{charge} iade edilsin mi? [e/H] ").strip().lower() not in ("e", "evet", "y", "yes"):
         print("İptal edildi.")
         return
-    api = BotAPI(settings.bot_token)
+    api = BotAPI(settings.bot_token, test_environment=settings.telegram_test_environment)
     store = Store(settings.db_path)
     try:
         shop = StarsShop(api, settings, load_products(settings.products_path), store)
@@ -110,9 +110,11 @@ def print_import(result: dict) -> None:
 
 
 async def import_access(settings: Settings, path: str, notify: bool, dry_run: bool) -> None:
+    if settings.telegram_test_environment:
+        raise SystemExit("Telegram test ortamında müşteri aktarımı kapalı.")
     from pathlib import Path
     text = Path(path).read_text(encoding="utf-8-sig")
-    api = BotAPI(settings.bot_token)
+    api = BotAPI(settings.bot_token, test_environment=settings.telegram_test_environment)
     store = Store(settings.db_path)
     try:
         shop = StarsShop(api, settings, load_products(settings.products_path), store)

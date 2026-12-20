@@ -123,11 +123,33 @@ tests/          180 test: imza, ödeme kuralları, iade, abonelik, webhook, kira
    python -m app.cli check    # ayarları ve ürünleri doğrula
    python -m app.cli setup    # webhook + "Mağaza" menü butonu + komutlar
    ```
-7. **Test et:** önce `SALES_ENABLED=false` ile arayüzü kontrol et. Sonra 1 Star'lık bir ürünle gerçek bir ödeme
-   yapıp `/refund` ile iade et. Her şey yolundaysa `SALES_ENABLED=true`.
+7. **Test et:** önce `SALES_ENABLED=false` ile arayüzü kontrol et. Sonra aşağıdaki Telegram test ortamında
+   bir satın alma, teslimat ve iade yap. Gerçek Yıldız harcamaya gerek yok.
 
 Webhook kurmadan yerelde denemek için: `python -m app.cli poll` (bot API'den güncellemeleri çeker; webhook
 ayarlıysa çalışmayı reddeder).
+
+### Telegram test ortamında ödeme ve iade
+
+Yalnızca tek mağaza kurulumu içindir; Hub yapılandırmasına uygulamayın. Ayrı bir
+[Telegram test hesabı ve BotFather test botu](https://core.telegram.org/bots/features#dedicated-test-environment) kullanın.
+Canlı bot token’ını, müşteri listesini, katalog dosyasını veya veritabanını kopyalamayın.
+Test mağazasının kendi HTTPS adresi ve kendi webhook sırrı olsun.
+
+```dotenv
+TELEGRAM_BOT_API_MODE=test
+DB_PATH=data/test/shop.sqlite3
+PRODUCTS_PATH=products.test.json
+SALES_ENABLED=true
+```
+
+Satış açıkken test destek/koşul metinlerini doldurun. Bir adet 1 ⭐ sentetik dijital
+ürün tanımlayın, `python -m app.cli check` ve `python -m app.cli setup` çalıştırın.
+Test kullanıcısıyla ürünü alın; teslimatın ödeme onayından sonra bir kez geldiğini
+görün. Test yöneticisiyle `/refund <charge_id>` uygulayıp siparişin iade olduğunu
+ve içeriğin sipariş ekranında kapanmasını doğrulayın. Gerçek dosyalar yerine kısa
+test metni kullanın. Canlıya geçmek test mağazasında ayar değiştirmek değil,
+ayrı üretim botunu ve veritabanını kullanmak demektir.
 
 ## Stars'a geçiş: mevcut müşterileri taşımak
 
