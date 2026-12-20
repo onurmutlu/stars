@@ -51,11 +51,13 @@ class WaitRequest(BaseModel):
 def create_app(settings: Settings | None = None, products: dict[str, Product] | None = None,
                store: Store | None = None, api=None, background: bool = True) -> FastAPI:
     settings = settings or Settings.from_env()
+    if settings.telegram_bot_api_mode != "production":
+        settings.check()
     watch_products = products is None  # products from the file are reloaded when it changes
     products = products if products is not None else load_products(settings.products_path)
     store = store or Store(settings.db_path)
     own_api = api is None
-    api = api or BotAPI(settings.bot_token)
+    api = api or BotAPI(settings.bot_token, test_environment=settings.telegram_test_environment)
     shop = StarsShop(api, settings, products, store)
     failures: dict[int, int] = {}
     seen = {"mtime": _mtime(settings.products_path) if watch_products else None}

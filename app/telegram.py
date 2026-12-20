@@ -19,9 +19,10 @@ class TelegramError(Exception):
 
 class BotAPI:
     def __init__(self, token: str, client: httpx.AsyncClient | None = None,
-                 base_url: str = "https://api.telegram.org"):
+                 base_url: str = "https://api.telegram.org", *, test_environment: bool = False):
         self._token = token
-        self._url = f"{base_url}/bot{token}/"
+        suffix = "/test/" if test_environment else "/"
+        self._url = f"{base_url.rstrip('/')}/bot{token}{suffix}"
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(40.0))
 
     async def __call__(self, method: str, files: dict[str, tuple[str, bytes]] | None = None, **payload):
